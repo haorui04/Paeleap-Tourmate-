@@ -4,15 +4,15 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { CHINA_TRAVEL_SLUG, ENTRY_PERSONA_ID } from "../lib/client/personas.js";
+import { ENTRY_PERSONA_ID } from "../lib/client/personas.js";
 
 const guides = [
   {
-    href: `/?persona=${CHINA_TRAVEL_SLUG}`,
+    href: "https://paeleap-chatbot.vercel.app/",
     title: "Travel in China",
     titleZh: "中国旅行",
-    description: "Plan an itinerary, compare transport, or check the weather with TourMate.",
-    descriptionZh: "与 TourMate 一起规划行程、比较交通和查询天气。",
+    description: "Ask TourMate about destinations, itineraries, and transport in China.",
+    descriptionZh: "向 TourMate 咨询中国旅游目的地、行程与交通。",
     icon: "M22 2 9.3 14.7M22 2l-8.1 20-4.6-7.3L2 10.1 22 2Z",
     accent: "text-[#28576b]",
     glow: "bg-[radial-gradient(ellipse_at_15%_0%,#a8d4dc80,transparent_70%)]"
