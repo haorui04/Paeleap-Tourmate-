@@ -30,8 +30,8 @@ export const DESHOU_PERSONA = {
   scope: ["Deshou Palace museum exhibits and archaeology", "Southern Song history connected to the museum", "Artifact names, functions and interpretation", "Museum visitor guidance and suggested viewing sequence", "德寿宫文物与遗址", "相关南宋历史文化", "文物名称用途与深入讲解", "博物馆参观指引"],
   knowledge: [
     row("DS001", "What is the Deshou Palace Ruins Museum?", "德寿宫遗址博物馆是什么？",
-      "This Hangzhou museum interprets a Southern Song palace-and-garden site. Gaozong and Xiaozong used the palace as a retirement residence after leaving the throne in 1162 and 1189 respectively. Archaeological remains, indoor exhibits and digital interpretation work together; reconstructed buildings are not surviving medieval timber halls.",
-      "这是杭州依托南宋宫苑遗址建设的博物馆。宋高宗和宋孝宗分别于1162年和1189年退位，之后将宫殿作为退居之所。可结合遗址、室内展览和数字解读参观；地上复原建筑不等于完整保存的宋代木殿。", "overview", "history"),
+      "The Deshou Palace Ruins Museum in Hangzhou interprets a Southern Song palace-and-garden site. Gaozong and Xiaozong used the palace as a retirement residence after leaving the throne in 1162 and 1189 respectively. Archaeological remains, indoor exhibits and digital interpretation work together; reconstructed buildings are not surviving medieval timber halls.",
+      "德寿宫遗址博物馆依托杭州的南宋宫苑遗址而建。宋高宗和宋孝宗分别于1162年和1189年退位，之后将宫殿作为退居之所。可结合遗址、室内展览和数字解读参观；地上复原建筑不等于完整保存的宋代木殿。", "overview", "history"),
     row("DS002", "Why was Deshou Palace called the Northern Palace?", "德寿宫为什么叫北内？",
       "The 2022 Hangzhou Release account dates Gaozong's retirement palace to 1162 and explains that its position north of the imperial palace gave it the name Northern Palace.",
       "据2022年杭州发布介绍，1162年宋高宗退位后，改建的德寿宫成为他的退居之所；因位于皇城以北，又称北内。", "opening"),

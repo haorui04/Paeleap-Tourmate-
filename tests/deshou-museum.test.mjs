@@ -1,5 +1,7 @@
 import test from "node:test";
 import { updatePublishedMuseumReferences } from '../lib/ai/museum-reference-updates.js';
+import { museumCatalogueReply } from '../lib/ai/museum-catalogue.js';
+import { museumVisitorReply } from '../lib/ai/museum-visitor.js';
 import assert from "node:assert/strict";
 import { DESHOU_PERSONA, DESHOU_RESEARCH } from "../data/personas/deshou-palace.js";
 import { validatePersonaPackage, personaKnowledge } from "../lib/personas/validation.js";
@@ -39,6 +41,32 @@ test('reviewed reference updates preserve administrator edits and do not restore
   const edited = { ...original, answer_en: 'Administrator-approved description.' };
   assert.deepEqual(updatePublishedMuseumReferences([edited]), [edited]);
   assert.deepEqual(updatePublishedMuseumReferences([]), []);
+});
+
+test('a revised short visit prioritizes the new exhibit and carries forward step-free access', () => {
+  const first = 'We have 25 minutes, need a step-free route, and mainly want to see actual ruins. What should we prioritise?';
+  assert.match(museumVisitorReply(first), /start with the excavated foundations.*staff.*step-free/i);
+  const revision = 'Change that plan: now only 10 minutes and our child wants to see a ceramic. What should we do first?';
+  const reply = museumVisitorReply(revision, 'en', [{role:'user',content:first}]);
+  assert.match(reply, /With 10 minutes, start with the ceramics displays.*one main stop/i);
+  assert.match(reply, /child.*staff.*step-free/i);
+  assert.doesNotMatch(museumVisitorReply('Now stairs are fine. Could we prioritize ceramics with 15 minutes?', 'en', [{role:'user',content:first}]), /step-free/i);
+});
+
+test('gallery aliases and exhibit follow-ups resolve without treating a partial hall name as a total', () => {
+  const vessel = {id:'DS005',name_en:'Longquan seven-tube flower vessel',name_zh:'龙泉窑青釉六方七管占景盆'};
+  const halls = [
+    {id:'chonghua',name_en:'Chonghua Hall: Reconstructed Court',name_zh:'重华宫正殿复原陈设',artifacts:[{id:'DS004',name_en:'Reconstructed thrones',name_zh:'复原宝座'}]},
+    {id:'ceramics',name_en:'Central Hall: Southern Song History & Ceramics',name_zh:'中区：南宋历史文化与瓷器',artifacts:[vessel]},
+    {id:'ruins',name_en:'Central Hall: Palace Archaeology & Foundations',name_zh:'中区：宫殿考古与台基',artifacts:[]},
+  ];
+  const ask = (message, language = 'en', history = []) => museumCatalogueReply({message,language,history,halls})?.reply;
+  assert.match(ask('数字导览里“重华殿：复原宫廷”一组登记了几件展品？', 'zh'), /共 1 条展项记录.*重华宫正殿复原陈设/s);
+  assert.match(ask('How many exhibits are in the Central Hall?'), /Which exhibition hall.*Ceramics.*Foundations/);
+  assert.match(ask('Which gallery group lists that same vessel in the digital catalogue?', 'en', [{role:'user',content:'Explain why the seven-tube flower vessel is interesting.'}]), /DS005|Longquan seven-tube flower vessel — Central Hall/);
+  assert.match(ask('目录编号：DS005', 'zh'), /龙泉窑青釉六方七管占景盆.*DS005/);
+  assert.match(ask('Which exhibition group lists DS005?', 'zh'), /南宋历史文化与瓷器/);
+  assert.match(ask('How many exhibit records are registered in that same exhibition hall?', 'en', [{role:'user',content:'Tell me about Central Hall: Southern Song History & Ceramics.'}]), /There are 1 exhibit records/);
 });
 for (const [id, message] of [["DS005", prompt], ["DS009", "南宋官窑青釉花觚是什么？"], ["DS010", "德寿宫出土的建盏和点茶有什么关系？"], ["DS015", "南宋官窑纸槌瓶是什么？"]]) {
   test("museum retrieval includes the relevant object " + id, () => {

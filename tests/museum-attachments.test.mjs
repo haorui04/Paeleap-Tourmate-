@@ -4,6 +4,7 @@ import sharp from 'sharp';
 import { DESHOU_PERSONA as persona } from '../data/personas/deshou-palace.js';
 import { identifyMuseumArtifact, museumArtifactRecords, parseMuseumObservation, parseMuseumMatch, isArtifactIdentificationRequest } from '../lib/attachments/museum.js';
 import { prepareAttachment } from '../lib/attachments/files.js';
+import { readFile } from 'node:fs/promises';
 import { attachmentPrompt, attachmentTranscript } from '../lib/attachments/shared.js';
 import { parseChatResponse } from '../lib/client/chat.js';
 import { provenanceLabel } from '../lib/client/personas.js';
@@ -130,6 +131,25 @@ test('personal data late in a document is removed before matching and never disp
 test('provider outages produce a specific unavailable state without inventing a match',async()=>{
   const result=await identifyMuseumArtifact({attachment:image(),message:'Identify this artifact.',persona,env,fetchImpl:async()=>Response.json({}, {status:503})});
   assert.equal(result.mode,'museum_attachment_unavailable');assert.deepEqual(result.sources,[]);
+});
+
+test('image quota falls back to the same curated photo and leaves a different image unmatched', async () => {
+  const photo = await readFile(new URL('../public/artifacts/deshou/seven-tube-vessel.jpg', import.meta.url));
+  const recompressed = await sharp(photo).jpeg({ quality: 85 }).toBuffer();
+  const prepared = await prepareAttachment(new File([recompressed], 'test-upload.jpg', { type: 'image/jpeg' }));
+  const other = await sharp({ create: { width: 500, height: 400, channels: 3, background: '#ded9cf' } }).jpeg().toBuffer();
+  const config = { ...env, MUSEUM_REFERENCE_IMAGES_ENABLED: 'true', AI_IMAGE_IDENTIFICATION_PROVIDER: 'gemini_free', GEMINI_API_KEY: 'fixture-vision' };
+  const requests = [];
+  const fetchImpl = async url => { requests.push(String(url)); return Response.json({}, { status: 429 }); };
+  const known = await identifyMuseumArtifact({ attachment: prepared, message: 'Can you match this museum object?', persona, env: config, fetchImpl });
+  const unknown = await identifyMuseumArtifact({ attachment: {kind:'image',bytes:other}, message: 'Can you match this museum object?', persona, env: config, fetchImpl });
+  assert.deepEqual(known.recordIds, ['DS005']);
+  assert.match(known.reply, /matches a published reference photograph.*DS005/i);
+  assert.match(known.reply, /cannot confirm.*authenticity/);
+  assert.equal(unknown.mode, 'museum_attachment_unavailable');
+  assert.match(unknown.reply, /exhibit label or catalogue ID/);
+  assert.equal(requests.length, 4);
+  assert.notEqual(requests[0], requests[1]);
 });
 
 function fixture(t,{quota=true,owned=true,binding=true,gemini=false}={}){

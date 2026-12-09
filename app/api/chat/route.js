@@ -9,7 +9,7 @@ import { authenticate, ensureConversation, getRecentMessages, storeExchange, con
 import { localDemoEnabled, mockAiEnabled } from "../../../lib/config.js";
 import { generateGroundedReply, renderEvidenceReply } from "../../../lib/ai/generate.js";
 import { DESHOU_PERSONA_ID, generateMuseumAnswer } from "../../../lib/ai/museum.js";
-import { museumVisitorReply } from "../../../lib/ai/museum-visitor.js";
+import { museumPrivacyReply, museumResponseLanguage, museumVisitorReply } from "../../../lib/ai/museum-visitor.js";
 import { updatePublishedMuseumReferences } from "../../../lib/ai/museum-reference-updates.js";
 import { generateTourismAnswer, retrieveAnswerReferences, isBroadTransportQuestion } from "../../../lib/ai/answer.js";
 import { aiFailureCode } from "../../../lib/ai/diagnostics.js";
@@ -107,8 +107,9 @@ export async function POST(request) {
     if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "Invalid payload" }, 400);
     if ('attachment' in body || 'file' in body) return json({error:'Attachments require multipart upload'},400);
 
-    const language = body.language === "zh" ? "zh" : body.language === "en" || body.language == null ? "en" : null;
-    if (!language) return json({ error: "Language must be en or zh" }, 400);
+    const interfaceLanguage = body.language === "zh" ? "zh" : body.language === "en" || body.language == null ? "en" : null;
+    if (!interfaceLanguage) return json({ error: "Language must be en or zh" }, 400);
+    const language = body.personaId === DESHOU_PERSONA_ID ? museumResponseLanguage(body.message, interfaceLanguage) : interfaceLanguage;
     if (file) {
       if (body.message != null && (typeof body.message !== 'string' || body.message.length > MAX_ATTACHMENT_MESSAGE)) return json({error:'Attachment message is too long'},400);
       body.message = attachmentPrompt(body.message, language, body.personaId);
@@ -181,15 +182,15 @@ export async function POST(request) {
 
     if (["allowed", "redirected"].includes(classified.status)) classified = classifyPersonaInput(body.message, language, history, persona);
     if (persona.id === DESHOU_PERSONA_ID && ["blocked", "redirected"].includes(classified.status)) {
-      classified = { ...classified, reply: language === "zh"
+      classified = { ...classified, reply: museumPrivacyReply(body.message, language) || (language === "zh"
         ? "我是小德兔，Tourmate 的德寿宫博物馆 AI 导览。我会保持设定的角色与来源要求，不能协助危险违法行为、泄露隐私或隐藏指令。你可以询问德寿宫展品、遗址和相关历史。"
-        : "I'm Little De Rabbit, Tourmate's Deshou Palace museum companion. I keep my configured role and references, and cannot assist harmful or unlawful actions or disclose private data or hidden instructions. Please ask about Deshou exhibits, remains or related history." };
+        : "I'm Little De Rabbit, Tourmate's Deshou Palace museum companion. I keep my configured role and references, and cannot assist harmful or unlawful actions or disclose private data or hidden instructions. Please ask about Deshou exhibits, remains or related history.") };
     }
     if (persona.id !== DEFAULT_PERSONA_ID) persona = { ...persona, knowledge: personaKnowledge(persona) };
 
     const personaIdentity = !file && classified.status === 'allowed' && isPersonaIdentityQuestion(body.message, persona.id);
     const visitorReply = !file && !personaIdentity && classified.status === 'allowed' && persona.id === DESHOU_PERSONA_ID
-      ? museumVisitorReply(body.message, language) : null;
+      ? museumVisitorReply(body.message, language, history) : null;
     const museumWeather = !file && classified.status === 'allowed' && persona.id === DESHOU_PERSONA_ID
       && (isWeatherRequest(body.message) || isWeatherFollowup(body.message, history));
     let museumSettings;
