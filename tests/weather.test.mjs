@@ -248,6 +248,8 @@ function apiFixture(t, { quota = true, owned = true, binding = true, history = [
     if (url.pathname.endsWith("consume_chat_quota")) return Response.json(quota);
     if (url.pathname.endsWith("store_persona_exchange")) { writes++; return Response.json(true); }
     if (url.pathname === "/rest/v1/persona_packages") return Response.json([{ payload: venue }]);
+    if (url.pathname === "/rest/v1/bot_settings") return Response.json([{ persona_prompt: "Guide visitors through Deshou Palace." }]);
+    if (url.pathname === "/rest/v1/rpc/deshou_chat_catalogue") return Response.json([]);
     if (url.pathname === "/rest/v1/conversations") return Response.json(owned && (binding || !url.searchParams.has("persona_id")) ? [{ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }] : []);
     if (url.pathname === "/rest/v1/messages") return Response.json(history);
     throw new Error("Unexpected weather fixture route");

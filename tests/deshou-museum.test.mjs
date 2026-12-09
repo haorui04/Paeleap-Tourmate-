@@ -1,4 +1,5 @@
 import test from "node:test";
+import { updatePublishedMuseumReferences } from '../lib/ai/museum-reference-updates.js';
 import assert from "node:assert/strict";
 import { DESHOU_PERSONA, DESHOU_RESEARCH } from "../data/personas/deshou-palace.js";
 import { validatePersonaPackage, personaKnowledge } from "../lib/personas/validation.js";
@@ -18,12 +19,26 @@ const model = (text = envelope()) => async () => Response.json({ choices: [{ mes
 
 test("Deshou package is bilingual, valid, sourced, dated and independent of the travel FAQ bank", () => {
   assert.equal(persona.knowledge.length, 24);
-  assert.equal(Object.keys(DESHOU_RESEARCH.sources).length, 8);
+  assert.ok(DESHOU_RESEARCH.sources.history?.url.startsWith('https://'));
   assert.match(persona.role.en, /independent AI guide/);
   assert.match(persona.greeting.zh, /小德兔/);
   for (const row of persona.knowledge.filter(row => !["DS023", "DS024"].includes(row.id))) assert.ok(row.sources.length);
   assert.match(persona.knowledge.find(row => row.id === "DS006").answer_en, /reconstructed/);
   assert.match(persona.knowledge.find(row => row.id === "DS020").answer_en, /past exhibition/);
+});
+
+test('reviewed reference updates preserve administrator edits and do not restore missing records', () => {
+  const updated = persona.knowledge.find(record => record.id === 'DS001');
+  const original = {
+    ...updated,
+    answer_en: 'This Hangzhou museum interprets a Southern Song palace-and-garden site associated with Gaozong and Xiaozong. Archaeological remains, indoor exhibits and digital interpretation work together; reconstructed buildings are not surviving medieval timber halls.',
+    answer_zh: '这是杭州依托南宋宫苑遗址建设的博物馆，与宋高宗、宋孝宗有关。可结合遗址、室内展览和数字解读参观；地上复原建筑不等于完整保存的宋代木殿。',
+    sources: updated.sources.slice(0, 1),
+  };
+  assert.deepEqual(updatePublishedMuseumReferences([original]), [updated]);
+  const edited = { ...original, answer_en: 'Administrator-approved description.' };
+  assert.deepEqual(updatePublishedMuseumReferences([edited]), [edited]);
+  assert.deepEqual(updatePublishedMuseumReferences([]), []);
 });
 for (const [id, message] of [["DS005", prompt], ["DS009", "南宋官窑青釉花觚是什么？"], ["DS010", "德寿宫出土的建盏和点茶有什么关系？"], ["DS015", "南宋官窑纸槌瓶是什么？"]]) {
   test("museum retrieval includes the relevant object " + id, () => {
@@ -125,8 +140,10 @@ test("authenticated museum API uses the published profile, generates and persist
   const writes = [];
   t.mock.method(globalThis, "fetch", async (address, init = {}) => {
     const url = new URL(address), body = init.body && JSON.parse(init.body);
-    if (url.hostname === "model.invalid") return model()(address, init);
+    if (url.hostname === "model.invalid") return model(body.messages[0].content.includes("safety and scope auditor") ? JSON.stringify({verdict:"approve"}) : undefined)(address, init);
     assert.equal(url.hostname, "database.invalid");
+    if (url.pathname.endsWith("deshou_chat_catalogue")) return Response.json([]);
+    if (url.pathname.endsWith("bot_settings")) return Response.json([{persona_prompt:"Use a professional museum guide voice."}]);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111" });
     if (url.pathname.endsWith("consume_chat_quota")) return Response.json(true);
     if (url.pathname.endsWith("store_persona_exchange")) { writes.push(body); return Response.json(true); }

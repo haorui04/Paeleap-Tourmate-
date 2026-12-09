@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { museumEmergencyNotice } from "../../../lib/ai/museum-visitor.js";
 
 const SONGTI = '"Noto Serif SC", "Source Han Serif SC", "Songti SC", STSong, SimSun, serif';
 const SANS = '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
@@ -64,6 +65,7 @@ export default function GlassChatbot({
   const [draft, setDraft] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [sendError, setSendError] = useState("");
+  const [emergencyNotice, setEmergencyNotice] = useState("");
   const submitLock = useRef(false);
   const followLatest = useRef(true);
   const transcript = useRef(null);
@@ -72,7 +74,7 @@ export default function GlassChatbot({
   const unavailable = typeof onSend !== "function";
   const visibleMessages = messages.filter(({ role }) => role === "user" || role === "assistant");
   const lastMessage = visibleMessages.at(-1);
-  const feedback = sendError || error;
+  const feedback = error || sendError;
 
   useEffect(() => {
     const node = transcript.current;
@@ -94,11 +96,13 @@ export default function GlassChatbot({
     submitLock.current = true;
     setSubmitting(true);
     setSendError("");
+    setEmergencyNotice(museumEmergencyNotice(content, language) || '');
     setDraft("");
     followLatest.current = true;
     try {
       const result = await onSend(content);
       if (result === false) throw new Error("Send rejected");
+      setEmergencyNotice('');
     } catch {
       setDraft(content);
       setSendError(copy.failed);
@@ -172,6 +176,11 @@ export default function GlassChatbot({
                   style={{ fontFamily: user ? SANS : SONGTI }}
                 >
                   {message.content}
+                  {!user && message.sources?.length > 0 && <ul className="mt-2 list-inside list-disc text-xs">
+                    {message.sources.map(({name, url}, index) => <li key={`${url}-${index}`}>
+                      <a href={url} target="_blank" rel="noopener noreferrer" className="underline">{name}</a>
+                    </li>)}
+                  </ul>}
                   {user && renderUserImage?.(message)}
                   {!user && (message.image_url?.startsWith("/artifacts/") || message.image_url?.startsWith("https://")) && <img src={message.image_url} alt={message.artifact_name || "Museum artifact"} loading="lazy" referrerPolicy="no-referrer" className="mt-3 max-h-64 w-full rounded-xl object-contain" onError={event=>{event.currentTarget.hidden=true;}} />}
                   {!user && message.image_credit && <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer" className="mt-2 block text-xs underline">{message.image_credit}</a>}
@@ -185,6 +194,7 @@ export default function GlassChatbot({
       </div>
 
       <footer className="shrink-0 border-t border-white/10 bg-[#10231d]/30 px-4 pb-4 pt-3 sm:px-5">
+        {emergencyNotice && <p role="alert" className="m-0 mb-3 text-sm font-semibold leading-relaxed text-[#f4c9b8]">{emergencyNotice}</p>}
         {feedback && <p id={`${id}-error`} role="alert" className="m-0 mb-3 text-sm leading-relaxed text-[#f4c9b8]">{feedback}</p>}
         {attachmentPreview}
         <form onSubmit={submit} className="flex items-end gap-2 rounded-full backdrop-blur-xl border border-white/25 bg-[#10231d]/40 p-2 transition-colors focus-within:border-[#d8b969]/60">

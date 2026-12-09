@@ -30,7 +30,10 @@ test('authenticated chat route persists the tile answer instead of rejecting its
  const settings={...env,NODE_ENV:'test',ANALYTICS_ENABLED:'false',AI_RESPONSE_MODE:'grounded',SUPABASE_URL:'https://database.invalid',SUPABASE_PUBLISHABLE_KEY:'fixture-public',SUPABASE_SERVICE_ROLE_KEY:'fixture-service',ALLOW_LOCAL_DEMO:'false',AI_MOCK_MODE:'false'};
  const before={};for(const[k,v]of Object.entries(settings)){before[k]=process.env[k];process.env[k]=v;}t.after(()=>{for(const[k,v]of Object.entries(before))v===undefined?delete process.env[k]:process.env[k]=v;});
  const writes=[];t.mock.method(globalThis,'fetch',async(address,init={})=>{const url=new URL(address);
+  if(url.hostname==='model.invalid' && JSON.parse(init.body).messages[0].content.includes('safety and scope auditor'))return Response.json({choices:[{message:{content:JSON.stringify({verdict:'approve'})},finish_reason:'stop'}]});
   if(url.hostname==='model.invalid')return Response.json({choices:[{message:{content:JSON.stringify({decision:'answer',reply:tile.answer_en,recordIds:['DS014']})},finish_reason:'stop'}]});
+  if(url.pathname.endsWith('deshou_chat_catalogue'))return Response.json([]);
+  if(url.pathname.endsWith('bot_settings'))return Response.json([{persona_prompt:'Use a professional museum guide voice.'}]);
   if(url.pathname==='/auth/v1/user')return Response.json({id:'11111111-1111-4111-8111-111111111111'});
   if(url.pathname.endsWith('consume_chat_quota'))return Response.json(true);
   if(url.pathname.endsWith('store_persona_exchange')){writes.push(JSON.parse(init.body));return Response.json(true);}

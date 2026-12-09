@@ -564,7 +564,7 @@ export default function ChatShell({ initialPersonaId = null }) {
     const timeout = window.setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, 90000);
+    }, deshou ? 125000 : 90000);
 
     try {
       let token = null;
@@ -576,7 +576,7 @@ export default function ChatShell({ initialPersonaId = null }) {
           sessionError.status = 401;
           throw sessionError;
         }
-        if (!conversationId) {
+        if (!conversationId && !deshou) {
           // Reserve the conversation before inference, so even a stopped
           // response has a known database ID that the visitor can delete.
           conversationId = crypto.randomUUID();
@@ -597,17 +597,29 @@ export default function ChatShell({ initialPersonaId = null }) {
         requestBody.set('file',selectedFile);
       } else requestBody = JSON.stringify({...fields,...(demoMode ? {history:localHistoryForRequest(previousMessages)} : {})});
       controller.signal.throwIfAborted();
-      const response = await fetch("/api/chat", {
+      const send = () => fetch("/api/chat", {
         method: "POST",
         headers,
         body: requestBody,
         signal: controller.signal
       });
+      let response = await send();
+      // The chat endpoint returns 401 before quota consumption or any writes.
+      // Retrying only that response avoids repeating an exchange of unknown status.
+      if (response.status === 401 && deshou && authClient && !controller.signal.aborted) {
+        const { data } = await authClient.auth.refreshSession();
+        if (!controller.signal.aborted && data.session?.access_token && data.session.user.id === session?.user?.id) {
+          headers.Authorization = `Bearer ${data.session.access_token}`;
+          response = await send();
+        }
+      }
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         const requestError = new Error(payload.error || "Chat request failed");
         requestError.status = response.status;
         requestError.serverMessage = payload.error;
+        requestError.code = payload.code;
+        requestError.requestId = response.headers.get('X-Request-Id');
         throw requestError;
       }
       const parsed = parseChatResponse(payload);
@@ -630,12 +642,19 @@ export default function ChatShell({ initialPersonaId = null }) {
       }] }));
     } catch (requestError) {
       if (requestsRef.current.get(tripId) !== controller) return;
-      if (selectedFile) history.updateTrip(tripId, {draft});
+      if (deshou) {
+        history.updateTrip(tripId, trip => ({ ...trip, draft: suppliedText ?? draft,
+          messages: trip.messages.filter(entry => entry.id !== userMessageId) }));
+        if (selectedFile) setSessionImages(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => id !== userMessageId)));
+      } else if (selectedFile) history.updateTrip(tripId, {draft});
       const status = timedOut ? 504 : requestError.status;
       if (requestError.name === "AbortError" && !timedOut) {
         history.updateTrip(tripId, { error: language === "zh" ? "已停止生成回复。" : "Response stopped." });
       } else {
-        history.updateTrip(tripId, { error: chatErrorMessage(status, language, requestError.serverMessage, requestError.code) });
+        const explanation = chatErrorMessage(status, language, requestError.serverMessage, requestError.code);
+        const reference = /^[0-9a-f-]{36}$/i.test(requestError.requestId || '')
+          ? ` ${language === 'zh' ? '请求编号' : 'Request ID'} ${requestError.requestId}` : '';
+        history.updateTrip(tripId, { error: explanation + reference });
       }
       if (status === 401 && authClient) await authClient.auth.signOut();
       if (status === 404) history.updateTrip(tripId, { conversationId: null });

@@ -38,12 +38,18 @@ test('image observation and DeepSeek matching render only published names and fa
   assert.ok(result.sources.length);assert.match(provenanceLabel(result.mode),/Suggested/);
   assert.equal(parseChatResponse({reply:result.reply,conversationId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',safety:{status:'allowed'},ai:{mode:result.mode}}).ai.mode,result.mode);
 });
-test('museum label documents are recognized without a vision request',async()=>{
+test('an exact museum label is recognized without any provider request',async()=>{
   let calls=0;
   const result=await identifyMuseumArtifact({attachment:{kind:'text',text:label},message:'请辨认文物。',language:'zh',persona,env,fetchImpl:async(_url,init)=>{
     calls++;assert.equal(JSON.parse(init.body).model,env.AI_MODEL);return response(match('label',[label]));
   }});
-  assert.equal(calls,1);assert.equal(result.mode,'museum_artifact_match');assert.match(result.reply,/六方七管占景盆/);
+  assert.equal(calls,0);assert.equal(result.mode,'museum_artifact_match');assert.match(result.reply,/六方七管占景盆/);
+});
+test('a document can match a published reference by ID without external services',async()=>{
+  const result=await identifyMuseumArtifact({attachment:{kind:'text',text:'Catalogue ID: ds005\nSouthern Song celadon vessel.'},
+    message:'Compare the attached label with museum references.',persona,env:{},fetchImpl:async()=>assert.fail('Unexpected model request')});
+  assert.equal(result.mode,'museum_artifact_match');assert.deepEqual(result.recordIds,['DS005']);
+  assert.match(result.reply,/cannot confirm the object's authenticity/i);assert.ok(result.sources.length);
 });
 test('a matched artifact remains available for follow-up without retaining the original file',async()=>{
   const identified=await identifyMuseumArtifact({attachment:{kind:'text',text:label},message:'Identify this artifact.',persona,env,fetchImpl:async()=>response(match('label',[label]))});
@@ -105,9 +111,8 @@ test('an image filename does not become identification evidence',async()=>{
 });
 test('ambiguous document matches remain explicitly tentative rather than authenticating an object',async()=>{
   const other='龙泉窑粉青釉长颈瓶';const text=label+'\n'+other;
-  const plan=JSON.stringify({decision:'ambiguous',recordIds:['DS005','DS008'],basis:'label',evidence:[label,other]});
-  const result=await identifyMuseumArtifact({attachment:{kind:'text',text},message:'辨认这些文物。',language:'zh',persona,env,fetchImpl:async()=>response(plan)});
-  assert.equal(result.mode,'museum_attachment_clarification');assert.match(result.reply,/尚不能确认/);assert.ok(result.sources.length);
+  const result=await identifyMuseumArtifact({attachment:{kind:'text',text},message:'辨认这些文物。',language:'zh',persona,env,fetchImpl:async()=>assert.fail('Unexpected model request')});
+  assert.equal(result.mode,'museum_attachment_clarification');assert.match(result.reply,/尚不能确认/);assert.ok(result.sources.length);assert.equal(result.recordIds,undefined);
 });
 for(const plan of [
   {decision:'match',recordIds:['PRIVATE_OTHER_MUSEUM'],basis:'appearance',evidence:[description]},
@@ -116,10 +121,11 @@ for(const plan of [
   {decision:'unclear',recordIds:['DS005'],basis:'none',evidence:[]}
 ])test('matcher cannot fabricate evidence or cross the museum catalogue: '+JSON.stringify(plan),()=>assert.throws(()=>parseMuseumMatch(JSON.stringify(plan),records,{kind:'artifact',confidence:'high',description,text:''})));
 test('personal data late in a document is removed before matching and never displayed',async()=>{
-  const text=label+' '.repeat(7000)+'Passport: E12345678 email person@example.invalid';
+  const text='The original caption appears to read '+label+' '.repeat(7000)+'Passport: E12345678 email person@example.invalid';
+  let modelCalled=false;
   const result=await identifyMuseumArtifact({attachment:{kind:'text',text},message:'Identify this artifact.',persona,env,fetchImpl:async(_url,init)=>{
-    assert.doesNotMatch(init.body,/E12345678|person@example.invalid/);return response(match('label',[label]));
-  }});assert.equal(result.mode,'museum_artifact_match');assert.doesNotMatch(result.reply,/E12345678|person@example.invalid/);
+    modelCalled=true;assert.doesNotMatch(init.body,/E12345678|person@example.invalid/);return response(match('label',[label]));
+  }});assert.equal(modelCalled,true);assert.equal(result.mode,'museum_artifact_match');assert.doesNotMatch(result.reply,/E12345678|person@example.invalid/);
 });
 test('provider outages produce a specific unavailable state without inventing a match',async()=>{
   const result=await identifyMuseumArtifact({attachment:image(),message:'Identify this artifact.',persona,env,fetchImpl:async()=>Response.json({}, {status:503})});
@@ -136,12 +142,17 @@ function fixture(t,{quota=true,owned=true,binding=true,gemini=false}={}){
     if(url.hostname==='generativelanguage.googleapis.com'){
       modelCalls++;assert.equal(init.headers['x-goog-api-key'],'SYNTHETIC-GEMINI');
       assert.equal(url.pathname,'/v1beta/models/gemini-3.6-flash:generateContent');
+      const image=JSON.parse(init.body).contents.flatMap(content=>content.parts).find(part=>part.inlineData)?.inlineData;
+      assert.equal(image?.mimeType,'image/jpeg');
+      assert.match(image?.data,/^\/9j\//);
       return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({decision:'identified',name_en:'Longquan seven-tube hexagonal flower vessel',name_zh:'龙泉窑青釉六方七管占景盆',confidence:'high'})}]}}]});
     }
     if(url.hostname==='museum-model.invalid'){modelCalls++;return response(match('label',[label]));}
     assert.equal(url.hostname,'museum-db.invalid');
     if(url.pathname==='/auth/v1/user')return Response.json({id:'11111111-1111-4111-8111-111111111111'});
     if(url.pathname.endsWith('consume_chat_quota'))return Response.json(quota);
+    if(url.pathname.endsWith('deshou_chat_catalogue'))return Response.json([]);
+    if(url.pathname.endsWith('bot_settings'))return Response.json([{persona_prompt:'Guide visitors professionally.'}]);
     if(url.pathname.endsWith('persona_packages'))return Response.json([{payload:persona}]);
     if(url.pathname.endsWith('conversations'))return Response.json(owned&&(binding||!url.searchParams.has('persona_id'))?[{id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'}]:[]);
     if(url.pathname.endsWith('messages'))return Response.json([]);
@@ -156,15 +167,15 @@ function upload({token=true,...changes}={}){
 }
 test('the authenticated API recognizes a document and persists only the prompt and filename marker',async t=>{
   const f=fixture(t);const res=await POST(upload());const body=await res.json();assert.equal(res.status,200);assert.equal(body.ai.mode,'museum_artifact_match');
-  assert.equal(f.modelCalls(),1);assert.equal(f.writes.length,1);
+  assert.equal(f.modelCalls(),0);assert.equal(f.writes.length,1);
   const user=f.writes[0].p_user_message;assert.match(user,/label.txt/);assert.doesNotMatch(user,/六方七管占景盆|base64/);
   assert.equal(body.persona.id,persona.id);
 });
-for (const [language, prompt] of [['en','What artifact is this?'],['zh','这是什么东西？']]) test(`authenticated ${language} upload reaches Gemini and stores no image bytes or key`,async t=>{
+for (const [language, prompt] of [['en',''],['en','What artifact is this?'],['zh','这是什么东西？']]) test(`authenticated ${language} ${prompt?'captioned':'image-only'} upload reaches Gemini and stores no image bytes or key`,async t=>{
   const f=fixture(t,{gemini:true});
   const bytes=await sharp({create:{width:32,height:32,channels:3,background:'white'}}).jpeg().toBuffer();
   const form=new FormData();form.set('file',new File([bytes],'artifact.jpg',{type:'image/jpeg'}));
-  form.set('personaId',persona.id);form.set('language',language);form.set('message',prompt);
+  form.set('personaId',persona.id);form.set('language',language);if(prompt)form.set('message',prompt);
   const request=new Request('https://museum.invalid/api/chat',{method:'POST',headers:{Authorization:'Bearer SYNTHETIC-VISITOR'},body:form});
   const res=await POST(request);const body=await res.json();assert.equal(res.status,200);assert.equal(body.ai.mode,'museum_identity_match');
   assert.equal(f.modelCalls(),1);assert.equal(f.writes.length,1);assert.match(f.writes[0].p_user_message,/artifact.jpg/);

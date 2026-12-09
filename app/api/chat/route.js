@@ -1,12 +1,16 @@
+import { after } from 'next/server.js';
+import { catalogueContext, museumCatalogueReply } from "../../../lib/ai/museum-catalogue.js";
 import { classifyInput, classifyPersonaInput, validateOutput } from "../../../lib/ai/safety.js";
 import { selectFaq, sanitizeFaqHistory } from "../../../lib/ai/provider.js";
 import { getFaqBank } from "../../../lib/db/faq.js";
 import { getPlanningReferences } from '../../../lib/db/planning.js';
 import { tourismOnlyReply, matchFaqOffline } from "../../../lib/tourism/faq-matching.js";
-import { authenticate, ensureConversation, getRecentMessages, storeExchange, consumeQuota } from "../../../lib/db/supabase.js";
+import { authenticate, ensureConversation, getRecentMessages, storeExchange, consumeQuota, hasReachedDailyChatLimit, readMuseumBotSettings, readMuseumChatCatalogue } from "../../../lib/db/supabase.js";
 import { localDemoEnabled, mockAiEnabled } from "../../../lib/config.js";
 import { generateGroundedReply, renderEvidenceReply } from "../../../lib/ai/generate.js";
 import { DESHOU_PERSONA_ID, generateMuseumAnswer } from "../../../lib/ai/museum.js";
+import { museumVisitorReply } from "../../../lib/ai/museum-visitor.js";
+import { updatePublishedMuseumReferences } from "../../../lib/ai/museum-reference-updates.js";
 import { generateTourismAnswer, retrieveAnswerReferences, isBroadTransportQuestion } from "../../../lib/ai/answer.js";
 import { aiFailureCode } from "../../../lib/ai/diagnostics.js";
 import { reviewedPlanningRecords } from "../../../lib/tourism/evidence-fallback.js";
@@ -18,7 +22,7 @@ import { AttachmentError, prepareAttachment } from "../../../lib/attachments/fil
 import { answerAttachment, privateImageRequest, attachmentRefusal } from "../../../lib/attachments/analyze.js";
 import { identifyMuseumArtifact, isArtifactIdentificationRequest, museumAttachmentRefusal } from "../../../lib/attachments/museum.js";
 import { attachmentPrompt, attachmentTranscript, MAX_ATTACHMENT_MESSAGE } from "../../../lib/attachments/shared.js";
-import {captureAnalytics} from '../../../lib/admin/analytics.js';
+import { captureAnalytics, trackingEnabled } from '../../../lib/admin/analytics.js';
 
 export const runtime = "nodejs";
 // Image observation, local photographic comparison and one web fallback are
@@ -31,10 +35,6 @@ const MAX_BODY_CHARACTERS = 6000;
 const MAX_BODY_BYTES = MAX_BODY_CHARACTERS * 4;
 const demoCounts = new Map();
 const demoConversations = new Map();
-
-function json(body, status = 200) {
-  return Response.json(body, { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
-}
 
 class PayloadError extends Error {
   constructor(message, status) { super(message); this.status = status; }
@@ -91,6 +91,11 @@ function localHistory(value) {
 
 export async function POST(request) {
   const startedAt=Date.now();
+  const requestId = crypto.randomUUID();
+  let phase = 'input';
+  const json = (body, status = 200, headers = {}) => Response.json(body, {
+    status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Request-Id': requestId, ...headers }
+  });
   try {
     let body; let file = null;
     if (/^multipart\/form-data/i.test(request.headers.get('content-type') || '')) {
@@ -112,7 +117,7 @@ export async function POST(request) {
     if (typeof personaId !== "string" || !/^[a-z][a-z0-9-]{1,63}$/.test(personaId)) {
       return json({ error: "Invalid personaId" }, 400);
     }
-    let classified = classifyInput(body.message, language);
+    let classified = classifyInput(body.message, language, { museumContext: personaId === DESHOU_PERSONA_ID });
     if (classified.status === "invalid") return json({ error: "Message must be 1–1500 characters" }, 400);
     if (body.conversationId != null && (typeof body.conversationId !== "string" || !UUID.test(body.conversationId))) {
       return json({ error: "conversationId must be a UUID or omitted" }, 400);
@@ -142,18 +147,36 @@ export async function POST(request) {
       const bearer = request.headers.get("authorization")?.match(/^Bearer[ \t]+([^\s]+)$/i)?.[1];
       if (!bearer) return json({ error: "Authentication required" }, 401);
       if (bearer.length > 8192) return json({ error: "Invalid session" }, 401);
+      phase = 'authentication';
       user = await authenticate(bearer);
       if (!user) return json({ error: "Invalid session" }, 401);
-      if (!await consumeQuota(user.id)) return json({ error: "Rate limit exceeded" }, 429);
+      phase = 'quota';
+      if (!await consumeQuota(user.id)) {
+        if (personaId !== DESHOU_PERSONA_ID) return json({ error: 'Rate limit exceeded' }, 429);
+        const now = new Date();
+        const daily = await hasReachedDailyChatLimit(user.id, now).catch(() => {
+          console.warn('chat quota detail unavailable', { requestId });
+          return null;
+        });
+        const code = daily === true ? 'daily_limit' : daily === false ? 'minute_limit' : 'chat_limit';
+        const windowSeconds = daily === true ? 86400 : 60;
+        const retryAfter = windowSeconds - Math.floor(now.getTime() / 1000) % windowSeconds;
+        console.warn('chat quota denied', { requestId, code });
+        return json({ error: 'Rate limit exceeded', code }, 429, daily === null ? {} : { 'Retry-After': String(retryAfter) });
+      }
+      phase = 'persona';
       persona = await resolvePersona(personaId);
       if (!persona) return json({ error: "Persona not found" }, 404);
       const binding = { id: persona.id, version: persona.version };
+      phase = 'conversation';
       const ownedId = conversationId ? await ensureConversation(user, conversationId, "") : null;
       if (conversationId && !ownedId) return json({ error: "Conversation not found" }, 404);
-      conversationId = await ensureConversation(user, conversationId, body.message.trim(), binding);
-      if (ownedId && !conversationId) return json({ error: "Persona changed. Start a new conversation." }, 409);
-      if (!conversationId) return json({ error: "Conversation not found" }, 404);
-      history = await getRecentMessages(user, conversationId);
+      if (conversationId || personaId !== DESHOU_PERSONA_ID) {
+        conversationId = await ensureConversation(user, conversationId, body.message.trim(), binding);
+        if (ownedId && !conversationId) return json({ error: "Persona changed. Start a new conversation." }, 409);
+        if (!conversationId) return json({ error: "Conversation not found" }, 404);
+        history = await getRecentMessages(user, conversationId);
+      }
     }
 
     if (["allowed", "redirected"].includes(classified.status)) classified = classifyPersonaInput(body.message, language, history, persona);
@@ -164,6 +187,32 @@ export async function POST(request) {
     }
     if (persona.id !== DEFAULT_PERSONA_ID) persona = { ...persona, knowledge: personaKnowledge(persona) };
 
+    const personaIdentity = !file && classified.status === 'allowed' && isPersonaIdentityQuestion(body.message, persona.id);
+    const visitorReply = !file && !personaIdentity && classified.status === 'allowed' && persona.id === DESHOU_PERSONA_ID
+      ? museumVisitorReply(body.message, language) : null;
+    const museumWeather = !file && classified.status === 'allowed' && persona.id === DESHOU_PERSONA_ID
+      && (isWeatherRequest(body.message) || isWeatherFollowup(body.message, history));
+    let museumSettings;
+    let museumHalls;
+    if (persona.id === DESHOU_PERSONA_ID && classified.status === "allowed" && !personaIdentity && !visitorReply && !museumWeather && !demo && !mockAiEnabled()) {
+      phase = 'museum_knowledge';
+      [museumSettings, museumHalls] = await Promise.all([readMuseumBotSettings({ includeKnowledge: true }), readMuseumChatCatalogue().catch(() => {
+        console.warn('chat catalogue unavailable', { requestId });
+        return null;
+      })]);
+      const published = museumSettings.published_knowledge_enabled === false ? [] : updatePublishedMuseumReferences(persona.knowledge);
+      const imported = (museumSettings.knowledge_imports || []).flatMap(group => group.rows);
+      const evidence = [...published, ...imported.filter(record => !published.some(item => item.id === record.id))];
+      const publishedIds = new Set(evidence.map(record => record.id));
+      const liveRecords = (museumHalls || []).flatMap(hall => hall.artifacts)
+        .filter(record => !publishedIds.has(record.id))
+        .map(record => ({
+          id: record.id, catalogue_artifact: true, question_en: record.name_en, question_zh: record.name_zh,
+          answer_en: record.description_en, answer_zh: record.description_zh, sources: record.sources
+        }));
+      persona = { ...persona, knowledge: [...evidence, ...liveRecords] };
+    }
+
     let faq = null;
     let providerDegraded = false;
     let providerErrorCode = null;
@@ -172,7 +221,7 @@ export async function POST(request) {
     let generationSources = [];
     let analyticsRecordIds=[];
     let verified = { reply: classified.reply, status: classified.status };
-    const personaIdentity = !file && classified.status === "allowed" && isPersonaIdentityQuestion(body.message);
+    phase = 'answer';
     if (file && classified.status === 'allowed') {
       // Parse only after Auth, quota, conversation ownership and persona checks.
       // Files are per-request evidence; raw bytes/OCR are never stored in chats.
@@ -188,6 +237,25 @@ export async function POST(request) {
     } else if (personaIdentity) {
       // Identity is public administrator data, never a visitor/model-authored role.
       verified = { reply: personaIdentityReply(persona, language), status: "allowed" };
+    } else if (visitorReply) {
+      verified = { reply: visitorReply, status: 'allowed' };
+      generationUsed = true;
+      generationMode = 'museum_clarification';
+    } else if (museumSettings) {
+      const catalogue = museumHalls ? catalogueContext(museumHalls) : undefined;
+      let result = museumHalls ? museumCatalogueReply({ message: body.message, history, language, halls: museumHalls }) : null;
+      if (!result && isArtifactIdentificationRequest(body.message)) {
+        result = await identifyMuseumArtifact({ message: body.message, language, persona });
+      }
+      if (!result) result = await generateMuseumAnswer({
+        message: body.message.trim(), language, history, persona,
+        personaPrompt: museumSettings.persona_prompt, catalogue
+      });
+      verified = { reply: result.reply, status: result.status };
+      generationUsed = true;
+      generationMode = result.mode;
+      generationSources = result.sources;
+      analyticsRecordIds = result.recordIds || [];
     } else if (persona.id === DESHOU_PERSONA_ID && classified.status === 'allowed' && isArtifactIdentificationRequest(body.message)) {
       const identified = await identifyMuseumArtifact({message:body.message,language,persona});
       verified={reply:identified.reply,status:identified.status};
@@ -273,10 +341,15 @@ export async function POST(request) {
     const userContent = file ? attachmentTranscript(body.message, file.name, language, persona.id) : body.message.trim();
     const sources = status === "allowed" ? (generationUsed ? generationSources : (faq?.sources || [])) : [];
     if (!demo) {
-      await storeExchange(user, conversationId, userContent, verified.reply, { id: persona.id, version: persona.version });
-      await captureAnalytics({user,conversationId,message:userContent,question:body.message,startedAt,persona,history,recordIds:analyticsRecordIds,
-        status,mode:personaIdentity?'persona_identity':generationUsed?generationMode:providerDegraded?'curated_faq_fallback':'curated_faq',
-        inputType:file?(file.type?.startsWith('image/')?'image':'document'):'text',language,degraded:providerDegraded,inScope:classified.status==='allowed'});
+      phase = 'save_exchange';
+      const binding = { id: persona.id, version: persona.version };
+      conversationId ||= await ensureConversation(user, null, body.message.trim(), binding);
+      await storeExchange(user, conversationId, userContent, verified.reply, binding);
+      if (trackingEnabled() && persona.id !== DEFAULT_PERSONA_ID) {
+        after(() => captureAnalytics({user,conversationId,message:userContent,question:body.message,startedAt,persona,history,recordIds:analyticsRecordIds,
+          status,mode:personaIdentity?'persona_identity':generationUsed?generationMode:providerDegraded?'curated_faq_fallback':'curated_faq',
+          inputType:file?(file.type?.startsWith('image/')?'image':'document'):'text',language,degraded:providerDegraded,inScope:classified.status==='allowed'}));
+      }
     } else {
       if (!demoConversations.has(conversationId) && demoConversations.size >= 100) {
         demoConversations.delete(demoConversations.keys().next().value);
@@ -304,10 +377,10 @@ export async function POST(request) {
       : /AI provider returned|Empty or invalid AI/.test(message) ? "provider" : "internal";
     // Error messages may embed URLs, SQL, user text or bearer tokens. Log only
     // a fixed, allowlisted category; never the exception, stack or raw message.
-    console.error("chat API error", { kind });
-    if (kind === "configuration") return json({ error: "Backend not configured" }, 503);
+    console.error("chat API error", { requestId, phase, kind });
+    if (kind === "configuration") return json({ error: "Backend not configured", code: 'configuration' }, 503);
     if (kind === "timeout") return json({ error: "Request timed out" }, 504);
     if (kind === "provider") return json({ error: "AI service unavailable" }, 502);
-    return json({ error: "Chat request could not be completed" }, 503);
+    return json({ error: "Chat request could not be completed", code: phase === 'save_exchange' ? 'save_exchange' : 'service_unavailable' }, 503);
   }
 }
