@@ -9,6 +9,7 @@ import SavedTab from "./SavedTab.jsx";
 import AskTab from "./AskTab.jsx";
 import ExploreTab from "./explore/ExploreTab.jsx";
 import TourTab from "./tour/TourTab.jsx";
+import { useSavedExhibits } from "./useSavedExhibits.js";
 import { GlossyButton, GlossyCard } from "./ui/Glossy.jsx";
 import styles from "./MuseumRootShell.module.css";
 
@@ -33,8 +34,9 @@ export function useMuseumShell() {
 }
 
 /** Owns shared museum state. Future tab components consume useMuseumShell(). */
-function MuseumShell({ language = "en", onLanguageChange, onSignOut, isAuthenticated = false, museumTitle, chatProps }) {
+function MuseumShell({ language = "en", onLanguageChange, onSignOut, isAuthenticated = false, museumTitle, chatProps, authClient }) {
   const auth = useMuseumAuth();
+  const bookmarks = useSavedExhibits(authClient, auth.user?.id);
   const [activeTab, changeTab] = useState("Explore");
   const setActiveTab = tab => tab === "Explore" ? changeTab(tab) : auth.request(() => changeTab(tab));
   useEffect(() => { if (!auth.user) { changeTab("Explore"); setDisplayedTab("Explore"); } }, [auth.user]);
@@ -42,7 +44,6 @@ function MuseumShell({ language = "en", onLanguageChange, onSignOut, isAuthentic
   const [selectedHall, setSelectedHall] = useState(null);
   const [halls, setHalls] = useState([]);
   const [artifactId, setArtifactId] = useState(null);
-  const [saved, setSaved] = useState([]);
   const [hallStatus, setHallStatus] = useState("loading");
   const [attempt, setAttempt] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
@@ -58,20 +59,8 @@ function MuseumShell({ language = "en", onLanguageChange, onSignOut, isAuthentic
   const switching = activeTab !== displayedTab;
   useEffect(() => {
     setArtifactId(new URLSearchParams(window.location.search).get("artifact"));
-    try {
-      const stored = JSON.parse(localStorage.getItem("deshou-guide-v1") || "{}");
-      if (Array.isArray(stored.saved)) setSaved(stored.saved.filter(id => typeof id === "string"));
-    } catch { /* The guide also works without local storage. */ }
   }, []);
 
-  function toggleSaved(id) {
-    const next = saved.includes(id) ? saved.filter(item => item !== id) : [...saved, id];
-    setSaved(next);
-    try {
-      const stored = JSON.parse(localStorage.getItem("deshou-guide-v1") || "{}");
-      localStorage.setItem("deshou-guide-v1", JSON.stringify({ ...stored, saved: next }));
-    } catch { /* The bookmark remains available for this visit. */ }
-  }
   useEffect(() => {
     if (!switching) return;
     const timer = window.setTimeout(() => {
@@ -185,7 +174,7 @@ function MuseumShell({ language = "en", onLanguageChange, onSignOut, isAuthentic
 
         {TABS.map(tab => <motion.section key={tab} role="tabpanel" id={`${id}-${tab}-panel`}
           aria-labelledby={`${id}-${tab}`} hidden={displayedTab !== tab} initial={false} animate={{opacity:switching ? 0 : 1,filter: switching && !reduced ? "blur(5px)" : "blur(0px)"}} transition={{duration: reduced ? 0 : .18}} tabIndex={0} className={`${styles.panel} ${styles.explorePanel}`}>
-          {displayedTab === tab && (tab === "Explore" ? <ExploreTab language={language} halls={halls} hallStatus={hallStatus} artifactId={artifactId} onStartTour={startTour} onRetry={() => setAttempt(value => value + 1)} /> : tab === "Ask" ? <AskTab {...chatProps} language={language} /> : tab === "Tour" ? <TourTab hall={selectedHall} halls={halls} language={language} sceneHost={tourSceneHost} onSelectHall={context.setSelectedHall} saved={saved} onToggleSaved={toggleSaved} /> : <SavedTab halls={halls} saved={saved} language={language} />)}
+          {displayedTab === tab && (tab === "Explore" ? <ExploreTab language={language} halls={halls} hallStatus={hallStatus} artifactId={artifactId} onStartTour={startTour} onRetry={() => setAttempt(value => value + 1)} /> : tab === "Ask" ? <AskTab {...chatProps} language={language} /> : tab === "Tour" ? <TourTab hall={selectedHall} halls={halls} language={language} sceneHost={tourSceneHost} onSelectHall={context.setSelectedHall} bookmarks={bookmarks} /> : <SavedTab halls={halls} hallStatus={hallStatus} onRetryCatalogue={() => setAttempt(value => value + 1)} bookmarks={bookmarks} language={language} />)}
         </motion.section>)}
       </main>
 
@@ -220,4 +209,4 @@ export function MuseumEntryStatus({ language, failed, onRetry }) {
   </main>;
 }
 
-export default function MuseumRootShell({session,authClient,...props}) { return <AuthProvider session={session} client={authClient} onSignOut={props.onSignOut}><MuseumShell {...props}/></AuthProvider>; }
+export default function MuseumRootShell({session,authClient,...props}) { return <AuthProvider session={session} client={authClient} onSignOut={props.onSignOut}><MuseumShell {...props} authClient={authClient}/></AuthProvider>; }
