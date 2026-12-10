@@ -147,9 +147,15 @@ function MuseumShell({ language = "en", onLanguageChange, onSignOut, isAuthentic
             <span className={styles.museumTitle}>{museumTitle || (zh ? "南宋德寿宫遗址博物馆" : "Deshou Palace Ruins Museum")}</span></span>
         </a>
         <div className={styles.actions}>
-          <div className={styles.languages} role="group" aria-label={zh ? "语言" : "Language"}>
-            <GlossyButton aria-pressed={!zh} onClick={() => onLanguageChange?.("en")}>EN</GlossyButton>
-            <GlossyButton aria-pressed={zh} onClick={() => onLanguageChange?.("zh")}>中文</GlossyButton>
+          <div className={styles.guideControls}>
+            <a className={styles.guideLink} href="/">
+              <span aria-hidden="true">←</span>
+              {zh ? "切换导览" : "Switch guide"}
+            </a>
+            <div className={styles.languages} role="group" aria-label={zh ? "语言" : "Language"}>
+              <GlossyButton aria-pressed={!zh} onClick={() => onLanguageChange?.("en")}>EN</GlossyButton>
+              <GlossyButton aria-pressed={zh} onClick={() => onLanguageChange?.("zh")}>中文</GlossyButton>
+            </div>
           </div>
           <ProfileControl />
         </div>
