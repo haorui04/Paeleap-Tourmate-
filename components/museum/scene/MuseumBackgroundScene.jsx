@@ -5,7 +5,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { MathUtils, DoubleSide, PCFSoftShadowMap } from "three";
 import styles from "./MuseumBackgroundScene.module.css";
 
-const C = { mist: "#3e2821", roof: "#444b5d", wall: "#bbad8a", timber: "#805541", stone: "#6d8071", gold: "#bba16c" };
+const C = { mist: "#173a31", roof: "#444b5d", wall: "#bbad8a", timber: "#805541", stone: "#6d8071", gold: "#bba16c" };
 const TREES = [[-12,-9],[-11,-6],[-12,6],[-11,9],[12,-9],[13,-5],[12,7],[10,10],[-6,11],[5,11],[-13,0],[13,1]];
 
 function Block({ position, scale, color, ...props }) {
@@ -88,7 +88,7 @@ function PalaceComplex() {
     {[-8,8].map(x => <Block key={x} position={[x,.65,11]} scale={[8,1.3,.3]} color="#929e83"/>)}
     {TREES.map(([x,z],index)=><GardenTree key={index} x={x} z={z} index={index}/>)}
     {[[-10,7],[-4,8],[11,4]].map(([x,z],i)=><mesh key={i} position={[x,.35,z]} scale={[.7,.55,1]} castShadow><dodecahedronGeometry args={[.8,0]}/><meshStandardMaterial color="#82917d" roughness={1}/></mesh>)}
-    <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.87,0]} receiveShadow><planeGeometry args={[180,180]}/><meshStandardMaterial color="#3c2923" roughness={1}/></mesh>
+    <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.87,0]} receiveShadow><planeGeometry args={[180,180]}/><meshStandardMaterial color="#234537" roughness={1}/></mesh>
   </group>;
 }
 

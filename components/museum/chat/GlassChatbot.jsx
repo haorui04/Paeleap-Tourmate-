@@ -122,18 +122,18 @@ export default function GlassChatbot({
       initial={reducedMotion ? false : { opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ ...transition, duration: reducedMotion ? 0 : 0.7 }}
-      className={`fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex h-[min(38rem,72dvh)] w-[calc(100%-2rem)] max-w-[27rem] flex-col overflow-hidden rounded-[1.75rem] border border-white/20 bg-white/10 text-[#fff5e6] shadow-[0_28px_90px_-20px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-xl sm:right-8 sm:bottom-8 ${className}`}
-      style={{ fontFamily: SANS, backgroundImage: "linear-gradient(145deg, rgba(81,41,32,.84), rgba(40,21,18,.93))", "--attachment-ink": "var(--lacquer-gold)", "--attachment-hover": "#efc99425" }}
+      className={`fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex h-[min(38rem,72dvh)] w-[calc(100%-2rem)] max-w-[27rem] flex-col overflow-hidden rounded-[1.75rem] border border-white/20 bg-white/10 text-[#f7f3e9] shadow-[0_28px_90px_-20px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-xl sm:right-8 sm:bottom-8 ${className}`}
+      style={{ fontFamily: SANS, backgroundImage: "linear-gradient(145deg, rgba(32,59,50,.78), rgba(16,35,29,.86))" }}
     >
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-8 top-0 h-px bg-linear-to-r from-transparent via-[#efc994]/60 to-transparent" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-8 top-0 h-px bg-linear-to-r from-transparent via-[#e8d49b]/60 to-transparent" />
 
       <header className="flex shrink-0 items-center gap-3 border-b border-white/10 px-5 py-4 sm:px-6">
-        <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full border border-[#d4a66b]/30 bg-[#d4a66b]/10 text-xl text-[#efc994]" style={{ fontFamily: SONGTI }}>
+        <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full border border-[#d8b969]/30 bg-[#d8b969]/10 text-xl text-[#e8d49b]" style={{ fontFamily: SONGTI }}>
           宋
         </span>
         <div className="min-w-0">
           <h2 id={`${id}-title`} className="m-0 truncate text-lg font-normal tracking-wide" style={{ fontFamily: SONGTI }}>{guideName}</h2>
-          <p className="m-0 mt-1 text-xs tracking-wide text-[#efd7c2]">{copy.subtitle}</p>
+          <p className="m-0 mt-1 text-xs tracking-wide text-[#c6ddd0]">{copy.subtitle}</p>
         </div>
       </header>
 
@@ -149,12 +149,12 @@ export default function GlassChatbot({
           const node = event.currentTarget;
           followLatest.current = node.scrollHeight - node.scrollTop - node.clientHeight < 64;
         }}
-        className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-6 [scrollbar-color:#d6a06b66_transparent] [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#d4a66b] sm:px-6"
+        className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-6 [scrollbar-color:#7ca68f55_transparent] [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#d8b969] sm:px-6"
       >
         {visibleMessages.length === 0 && (
           <div className="py-7 text-center">
-            <p className="m-0 text-xl leading-relaxed text-[#fff5e6]" style={{ fontFamily: SONGTI }}>{copy.welcome}</p>
-            <p className="mx-auto mb-0 mt-3 max-w-64 text-sm leading-7 text-[#efd7c2]">{copy.invitation}</p>
+            <p className="m-0 text-xl leading-relaxed text-[#f7f3e9]" style={{ fontFamily: SONGTI }}>{copy.welcome}</p>
+            <p className="mx-auto mb-0 mt-3 max-w-64 text-sm leading-7 text-[#c6ddd0]">{copy.invitation}</p>
           </div>
         )}
 
@@ -170,9 +170,9 @@ export default function GlassChatbot({
                 transition={transition}
                 className={`flex flex-col ${user ? "items-end" : "items-start"}`}
               >
-                <span className="mb-2 px-1 text-[11px] tracking-wide text-[#efd7c2]">{user ? copy.you : guideName}</span>
+                <span className="mb-2 px-1 text-[11px] tracking-wide text-[#c6ddd0]">{user ? copy.you : guideName}</span>
                 <div
-                  className={`max-w-[92%] whitespace-pre-wrap rounded-2xl border px-4 py-3 text-[15px] leading-[1.85] [overflow-wrap:anywhere] ${user ? "rounded-tr-sm border-[#deba9e]/25 bg-[#b45340]/20" : "rounded-tl-sm border-white/10 bg-white/5"}`}
+                  className={`max-w-[92%] whitespace-pre-wrap rounded-2xl border px-4 py-3 text-[15px] leading-[1.85] [overflow-wrap:anywhere] ${user ? "rounded-tr-sm border-[#a3c5b2]/25 bg-[#7ca68f]/20" : "rounded-tl-sm border-white/10 bg-white/5"}`}
                   style={{ fontFamily: user ? SANS : SONGTI }}
                 >
                   {message.content}
@@ -190,14 +190,14 @@ export default function GlassChatbot({
           })}
         </AnimatePresence>
 
-        {busy && <p className="m-0 text-xs tracking-wide text-[#efc994]">{copy.thinking}</p>}
+        {busy && <p className="m-0 text-xs tracking-wide text-[#e8d49b]">{copy.thinking}</p>}
       </div>
 
-      <footer className="shrink-0 border-t border-white/10 bg-[#271613]/30 px-4 pb-4 pt-3 sm:px-5">
-        {emergencyNotice && <p role="alert" className="m-0 mb-3 text-sm font-semibold leading-relaxed text-[#ffcab8]">{emergencyNotice}</p>}
-        {feedback && <p id={`${id}-error`} role="alert" className="m-0 mb-3 text-sm leading-relaxed text-[#ffcab8]">{feedback}</p>}
+      <footer className="shrink-0 border-t border-white/10 bg-[#10231d]/30 px-4 pb-4 pt-3 sm:px-5">
+        {emergencyNotice && <p role="alert" className="m-0 mb-3 text-sm font-semibold leading-relaxed text-[#f4c9b8]">{emergencyNotice}</p>}
+        {feedback && <p id={`${id}-error`} role="alert" className="m-0 mb-3 text-sm leading-relaxed text-[#f4c9b8]">{feedback}</p>}
         {attachmentPreview}
-        <form onSubmit={submit} className="flex items-end gap-2 rounded-full backdrop-blur-xl border border-white/25 bg-[#271613]/40 p-2 transition-colors focus-within:border-[#d4a66b]/60">
+        <form onSubmit={submit} className="flex items-end gap-2 rounded-full backdrop-blur-xl border border-white/25 bg-[#10231d]/40 p-2 transition-colors focus-within:border-[#d8b969]/60">
           {attachmentControl && (
             <div className="grid min-h-11 flex-none place-items-center">{attachmentControl}</div>
           )}
@@ -219,7 +219,7 @@ export default function GlassChatbot({
             readOnly={busy || unavailable}
             aria-describedby={`${id}-hint${feedback ? ` ${id}-error` : ""}`}
             placeholder={copy.placeholder}
-            className={`max-h-28 min-h-11 min-w-0 flex-1 resize-none border-0 bg-transparent pr-2 py-3 text-left text-sm leading-5 text-[#fff5e6] outline-none placeholder:text-[#deba9e] ${attachmentControl ? "pl-0" : "pl-2"}`}
+            className={`max-h-28 min-h-11 min-w-0 flex-1 resize-none border-0 bg-transparent pr-2 py-3 text-left text-sm leading-5 text-[#f7f3e9] outline-none placeholder:text-[#a3c5b2] ${attachmentControl ? "pl-0" : "pl-2"}`}
           />
           <motion.button
             type="submit"
@@ -227,15 +227,15 @@ export default function GlassChatbot({
             disabled={busy || unavailable || preparingAttachment || (!draft.trim() && !hasAttachment)}
             whileHover={reducedMotion || busy || unavailable || preparingAttachment || (!draft.trim() && !hasAttachment) ? undefined : { y: -1 }}
             whileTap={reducedMotion ? undefined : { scale: 0.96 }}
-            className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#efc994]/50 bg-[#d4a66b] text-[#271613] transition-colors hover:bg-[#efc994] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#efc994] disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#e8d49b]/50 bg-[#d8b969] text-[#10231d] transition-colors hover:bg-[#e8d49b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8d49b] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 19V5m-6 6 6-6 6 6" />
             </svg>
           </motion.button>
         </form>
-        <p id={`${id}-hint`} className="mb-0 mt-2 px-1 text-[10px] leading-4 text-[#efd7c2]">{copy.hint}</p>
-        <p className="mb-0 mt-1 px-1 text-[10px] leading-4 text-[#deba9e]">{copy.note}</p>
+        <p id={`${id}-hint`} className="mb-0 mt-2 px-1 text-[10px] leading-4 text-[#c6ddd0]">{copy.hint}</p>
+        <p className="mb-0 mt-1 px-1 text-[10px] leading-4 text-[#a3c5b2]">{copy.note}</p>
       </footer>
       </>}
     </motion.section>

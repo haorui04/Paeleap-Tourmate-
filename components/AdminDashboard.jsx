@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState} from 'react';
-const colors=['#823327','#ab5c37','#b48241','#718477','#87939f','#e2ceb9'];
+const colors=['#245bd8','#5b83e5','#839fe9','#acc0f0','#cfdbf7','#e5eaf4'];
 export function csvField(value){const text=String(value??'');return '"'+(/^[\s]*[=+@-]/.test(text)?"'":"")+text.replaceAll('"','""')+'"';}
 function today(){return new Date(Date.now()+8*3600000).toISOString().slice(0,10);}
 function initialFrom(){return new Date(Date.parse(today()+'T00:00:00Z')-6*86400000).toISOString().slice(0,10);}
@@ -51,7 +51,7 @@ export default function AdminDashboard({profiles,client,language}){
      <p className="admin-smallprint">{data.unclassified} {say('requests unclassified / not artifact-specific. Retrieved citations alone never count as visitor interest.','条请求未分类或并非针对具体文物。仅检索到引用资料不会被计为文物关注度。')}</p>
     </section>
     <section className="admin-card"><h3>{say('Enquiry trends','咨询趋势')}</h3><p>{say('Recorded requests by day · China time','每日已记录请求 · 中国时间')}</p>
-     <div className="dashboard-trend" role="img" aria-label={say('Daily request trend; exact values available below.','每日咨询趋势，具体数值见下方。')}><svg viewBox="0 0 620 180" preserveAspectRatio="none"><line x1="12" y1="165" x2="608" y2="165" stroke="#e7d5c3"/><polyline fill="none" stroke="#823327" strokeWidth="3" points={data.days.flatMap((d,i)=>d.count===null?[]:[(12+i*596/Math.max(1,data.days.length-1))+','+(165-d.count/maxDaily*145)]).join(' ')}/>{data.days.map((d,i)=>d.count===null?null:<circle key={d.date} cx={12+i*596/Math.max(1,data.days.length-1)} cy={165-d.count/maxDaily*145} r="4" fill="#823327"><title>{d.date+': '+d.count}</title></circle>)}</svg></div>
+     <div className="dashboard-trend" role="img" aria-label={say('Daily request trend; exact values available below.','每日咨询趋势，具体数值见下方。')}><svg viewBox="0 0 620 180" preserveAspectRatio="none"><line x1="12" y1="165" x2="608" y2="165" stroke="#dce5f4"/><polyline fill="none" stroke="#245bd8" strokeWidth="3" points={data.days.flatMap((d,i)=>d.count===null?[]:[(12+i*596/Math.max(1,data.days.length-1))+','+(165-d.count/maxDaily*145)]).join(' ')}/>{data.days.map((d,i)=>d.count===null?null:<circle key={d.date} cx={12+i*596/Math.max(1,data.days.length-1)} cy={165-d.count/maxDaily*145} r="4" fill="#245bd8"><title>{d.date+': '+d.count}</title></circle>)}</svg></div>
      <details><summary>{say('View daily counts','查看每日计数')}</summary><table><thead><tr><th>{say('Date','日期')}</th><th>{say('Requests','请求数')}</th></tr></thead><tbody>{data.days.map(d=><tr key={d.date}><td>{d.date}</td><td>{d.count??"—"}</td></tr>)}</tbody></table></details>
     </section>
     <section className="admin-card"><h3>{say('Image-identification outcomes','图片识别结果')}</h3><p>{say('Operational outcomes, not a measured accuracy score. A catalogue match still requires curator validation.','此为处理结果，并非准确率评估。匹配馆藏记录仍需策展人员核验。')}</p>
