@@ -26,6 +26,7 @@ function TourSession({hall,halls,language,sceneHost,onSelectHall,bookmarks}) {
   const artifacts=hall.artifacts||[];
   const title=local(hall.name,language);
   const artifact=artifacts[state.currentArtifactIndex];
+  const isSaved=bookmarks.ids.includes(artifact?.id);
   const onLanded=useCallback(motionId=>dispatch({type:'LANDED',motionId}),[]);
   const onReady=useCallback(()=>setSceneStatus('ready'),[]);
   const onUnavailable=useCallback(()=>setSceneStatus('fallback'),[]);
@@ -55,14 +56,14 @@ function TourSession({hall,halls,language,sceneHost,onSelectHall,bookmarks}) {
             <p className={styles.kicker}>{String(state.currentArtifactIndex+1).padStart(2,'0')} / {String(artifacts.length).padStart(2,'0')}</p>
             <ArtifactImage key={artifact.id} artifact={artifact} language={language}/>
             <h2>{local(artifact.name,language)}</h2><p className={styles.commentary}>{local(artifact.description,language)}</p>
-            <GlossyButton aria-pressed={bookmarks.ids.includes(artifact.id)}
-              variant={bookmarks.ids.includes(artifact.id) ? 'gold' : 'subtle'}
+            <GlossyButton aria-pressed={isSaved} aria-disabled={isSaved}
+              variant={isSaved ? 'gold' : 'subtle'}
               disabled={bookmarks.status==='loading'||bookmarks.pending} aria-busy={bookmarks.pending}
-              onClick={()=>bookmarks.toggleSaved(artifact.id)}>
+              onClick={()=>bookmarks.save(artifact.id)}>
               {zh ? '收藏展品' : 'Save exhibit'}
             </GlossyButton>
             {bookmarks.status==='error'&&<p role="alert" className={styles.note}>{zh?'无法加载收藏。再次点击收藏展品以重试。':'Could not load your saved exhibits. Press Save exhibit to retry.'}</p>}
-            {bookmarks.writeFailed&&<p role="alert" className={styles.note}>{zh?'无法更新收藏，请重试。':'Could not update your saved exhibits. Please try again.'}</p>}
+            {bookmarks.writeFailure==='save'&&<p role="alert" className={styles.note}>{zh?'无法更新收藏，请重试。':'Could not update your saved exhibits. Please try again.'}</p>}
           </>}
           {state.phase==='complete'&&<><p className={styles.kicker}>{zh?'故事未完':'THE STORY CONTINUES'}</p><h2 ref={completion} tabIndex={-1}>{zh?'导览结束':'Tour complete'}</h2><p>{zh?'下一站，想去哪里？':'Where shall we wander next?'}</p><div className={styles.halls}>{halls.map(item=><GlossyButton key={item.id} onClick={()=>item.id===hall.id?dispatch({type:'RESET'}):onSelectHall(item)}>{local(item.name,language)}{item.id===hall.id?(zh?' · 再次游览':' · Visit again'):''}<span aria-hidden="true"> ↗</span></GlossyButton>)}</div></>}
         </motion.div>

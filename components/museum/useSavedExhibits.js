@@ -3,7 +3,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 
 const table = "deshou_saved_exhibits";
-const empty = { ids: [], status: "loading", pending: false, writeFailed: false };
+const empty = { ids: [], status: "loading", pending: false, writeFailure: null };
 const requestSignal = signal => AbortSignal.any([signal, AbortSignal.timeout(10000)]);
 
 async function readSavedExhibits(client, ownerId, signal) {
@@ -47,15 +47,15 @@ export function useSavedExhibits(client, ownerId) {
     setSnapshot({ ownerId: request.ownerId, ...request.state });
   }
 
-  async function toggleSaved(artifactId) {
+  async function updateSaved(artifactId, removing) {
     const request = current.current;
     if (!request || request.ownerId !== ownerId || request.state.pending) return;
     const { ids, status } = request.state;
     if (status === "error") { retry(); return; }
     if (status !== "ready") return;
+    if (ids.includes(artifactId) !== removing) return;
 
-    apply(request, { pending: true, writeFailed: false });
-    const removing = ids.includes(artifactId);
+    apply(request, { pending: true, writeFailure: null });
     try {
       const query = removing
         ? client.from(table).delete().eq("user_id", ownerId).eq("artifact_id", artifactId)
@@ -69,10 +69,15 @@ export function useSavedExhibits(client, ownerId) {
         pending: false
       });
     } catch {
-      apply(request, { pending: false, writeFailed: true });
+      apply(request, { pending: false, writeFailure: removing ? "remove" : "save" });
     }
   }
 
   const state = ownerId && snapshot?.ownerId === ownerId ? snapshot : empty;
-  return { ...state, toggleSaved, retry };
+  return {
+    ...state,
+    save: artifactId => updateSaved(artifactId, false),
+    remove: artifactId => updateSaved(artifactId, true),
+    retry
+  };
 }

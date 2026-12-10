@@ -1,6 +1,5 @@
 "use client";
 import { GlossyButton, GlossyCard } from './ui/Glossy.jsx';
-import { exhibitLink } from '../../lib/museum-guide.js';
 import styles from './SavedTab.module.css';
 export default function SavedTab({ halls, hallStatus, onRetryCatalogue, bookmarks, language }) {
   const zh = language === 'zh';
@@ -20,14 +19,22 @@ export default function SavedTab({ halls, hallStatus, onRetryCatalogue, bookmark
     </> : loading ? <p role="status">{zh ? '正在加载收藏展品…' : 'Loading saved exhibits…'}</p>
       : exhibits.length ? <>
         <h1 className={styles.title}>{zh ? '收藏展品' : 'Saved exhibits'}</h1>
-        <ul className={styles.exhibits}>
-          {exhibits.map(({ artifact, hall }) => <li key={artifact.id}>
-            <a href={exhibitLink(artifact.id)}>
-              <span>{artifact.name[language] || artifact.name.en}</span>
+        {bookmarks.writeFailure === 'remove' && <p role="alert" className={styles.removeError}>
+          {zh ? '无法移除收藏，请重试。' : 'Could not remove the exhibit. Please try again.'}
+        </p>}
+        <ul className={styles.exhibits} aria-busy={bookmarks.pending}>
+          {exhibits.map(({ artifact, hall }) => {
+            const name = artifact.name[language] || artifact.name.en;
+            return <li key={artifact.id} className={styles.exhibit}>
+              <span>{name}</span>
               <small>{hall.name[language] || hall.name.en}</small>
-              <span className={styles.arrow} aria-hidden="true">↗</span>
-            </a>
-          </li>)}
+              <button type="button" className={styles.remove} disabled={bookmarks.pending}
+                aria-label={zh ? `移除收藏：${name}` : `Remove ${name} from Saved`}
+                onClick={() => bookmarks.remove(artifact.id)}>
+                <span aria-hidden="true">×</span>
+              </button>
+            </li>;
+          })}
         </ul>
       </> : <p>{zh ? '暂无收藏展品' : 'No Saved Artifacts'}</p>}
   </GlossyCard></div>;
