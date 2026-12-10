@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { MathUtils, Vector3 } from "three";
 import { createAislePath, getRabbitStop } from "../../../lib/museum-tour-layout.js";
+import SongRabbitRobe from "./SongRabbitRobe.jsx";
 
 function Ellipsoid({ position, scale, color, ...props }) {
   return <mesh position={position} scale={scale} castShadow {...props}>
@@ -11,11 +12,11 @@ function Ellipsoid({ position, scale, color, ...props }) {
   </mesh>;
 }
 
-/** Procedural character: soft cheeks, articulated ears, celadon coat and gold seal. */
-export function RabbitModel({ reducedMotion = false }) {
+/** Procedural character with articulated ears and a layered Southern Song robe. */
+export function RabbitModel({ reducedMotion = false, idlePaused = false, gait }) {
   const body=useRef(null),leftEar=useRef(null),rightEar=useRef(null),eyes=useRef(null),clock=useRef(0);
   useFrame((_,delta)=>{
-    if(reducedMotion) return;
+    if(reducedMotion||idlePaused) return;
     clock.current+=Math.min(delta,.05);const t=clock.current;
     body.current.scale.y=1+Math.sin(t*1.65)*.016;
     leftEar.current.rotation.z=-.16+Math.sin(t*.85)*.045;
@@ -24,12 +25,9 @@ export function RabbitModel({ reducedMotion = false }) {
   });
   return <group ref={body}>
     <Ellipsoid position={[0,.7,-.32]} scale={[.3,.3,.3]} color="#fffae9"/>
-    <Ellipsoid position={[0,.76,0]} scale={[.55,.69,.42]} color="#91b09a"/>
-    <Ellipsoid position={[0,.82,.31]} scale={[.34,.43,.14]} color="#f2e9d2"/>
+    <SongRabbitRobe gait={gait} reducedMotion={reducedMotion} idlePaused={idlePaused}/>
     <Ellipsoid position={[-.32,.15,.19]} scale={[.28,.15,.38]} color="#fff5df"/>
     <Ellipsoid position={[.32,.15,.19]} scale={[.28,.15,.38]} color="#fff5df"/>
-    <Ellipsoid position={[-.54,.82,.13]} scale={[.19,.33,.2]} color="#fff5df" rotation={[0,0,-.24]}/>
-    <Ellipsoid position={[.54,.82,.13]} scale={[.19,.33,.2]} color="#fff5df" rotation={[0,0,.24]}/>
     <Ellipsoid position={[0,1.55,.03]} scale={[.68,.59,.53]} color="#fff5df"/>
     <group ref={leftEar} position={[-.3,1.97,0]} rotation={[0,0,-.16]}>
       <Ellipsoid position={[0,.49,0]} scale={[.19,.63,.16]} color="#fff5df"/>
@@ -50,15 +48,13 @@ export function RabbitModel({ reducedMotion = false }) {
     <Ellipsoid position={[-.115,1.36,.5]} scale={[.16,.12,.08]} color="#fffbed"/>
     <Ellipsoid position={[.115,1.36,.5]} scale={[.16,.12,.08]} color="#fffbed"/>
     <Ellipsoid position={[0,1.43,.58]} scale={[.07,.045,.04]} color="#b97e75"/>
-    <mesh position={[0,1.06,.438]} rotation={[Math.PI/2,0,0]} castShadow>
-      <cylinderGeometry args={[.105,.105,.05,24]}/><meshStandardMaterial color="#d8b969" metalness={.55} roughness={.35}/>
-    </mesh>
   </group>;
 }
 
 /** Reports landing exactly once; position updates remain inside the render loop. */
 export default function RabbitController({ state, artifacts, entrance, onLanded, reducedMotion, idlePaused }) {
   const root=useRef(null),facing=useRef(null),progress=useRef(0),reported=useRef(null);
+  const gait=useRef({ moving:false, phase:0 });
   const {camera,size}=useThree();
   const mobile=size.width<700;
   const currentWaypoint=artifacts[state.currentArtifactIndex]?.waypoint;
@@ -82,6 +78,8 @@ export default function RabbitController({ state, artifacts, entrance, onLanded,
     const duration=hops*.42;
     if(moving) progress.current=Math.min(1,progress.current+(reducedMotion?1:step/duration));
     const t=moving ? progress.current : 0;
+    gait.current.moving=Boolean(moving)&&!reducedMotion;
+    if(gait.current.moving) gait.current.phase=t*Math.PI*2*hops;
     const travel=t*t*(3-2*t);
     const position=moving ? path.getPointAt(travel,pathPosition.current) : pathPosition.current.set(...from);
     const {x,z}=position;
@@ -105,7 +103,7 @@ export default function RabbitController({ state, artifacts, entrance, onLanded,
   });
 
   return <group ref={root} position={from}>
-    <group ref={facing}><RabbitModel reducedMotion={reducedMotion||idlePaused}/></group>
+    <group ref={facing}><RabbitModel reducedMotion={reducedMotion} idlePaused={idlePaused} gait={gait}/></group>
     <mesh rotation={[-Math.PI/2,0,0]} position={[0,.012,0]}><circleGeometry args={[.65,32]}/><meshBasicMaterial color="#162f24" transparent opacity={.12} depthWrite={false}/></mesh>
   </group>;
 }
