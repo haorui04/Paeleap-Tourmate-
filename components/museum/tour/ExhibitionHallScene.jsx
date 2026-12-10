@@ -4,6 +4,7 @@ import { Component, useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import RabbitController from './RabbitController.jsx';
 import { ENTRANCE } from '../../../lib/museum-tour-state.js';
+import { getExhibitCasePosition } from '../../../lib/museum-tour-layout.js';
 
 class SceneBoundary extends Component {
   state = { failed: false };
@@ -32,7 +33,7 @@ function Interior({ hall }) {
       </group>)}
     </group>)}
     <Beam position={[0,3,7-length]} size={[14,6,.3]} color="#849483"/>
-    {hall.artifacts.map(artifact=><group key={artifact.id} position={[artifact.waypoint[0]-1.7,0,artifact.waypoint[2]-1.5]}>
+    {hall.artifacts.map(artifact=><group key={artifact.id} position={getExhibitCasePosition(artifact.waypoint)}>
       <Beam position={[0,.5,0]} size={[1.5,1,1.3]} color="#334f44"/>
       <Beam position={[0,1.03,0]} size={[1.6,.06,1.4]} color="#c5ac70"/>
       <mesh position={[0,1.8,0]}><boxGeometry args={[1.5,1.5,1.3]}/><meshPhysicalMaterial color="#b8ded2" transparent opacity={.13} roughness={.12} depthWrite={false}/></mesh>

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { MathUtils, Vector3 } from "three";
+import { createAislePath, getRabbitStop } from "../../../lib/museum-tour-layout.js";
 
 function Ellipsoid({ position, scale, color, ...props }) {
   return <mesh position={position} scale={scale} castShadow {...props}>
@@ -60,8 +61,12 @@ export default function RabbitController({ state, artifacts, entrance, onLanded,
   const root=useRef(null),facing=useRef(null),progress=useRef(0),reported=useRef(null);
   const {camera,size}=useThree();
   const mobile=size.width<700;
-  const from=state.currentArtifactIndex<0 ? entrance : artifacts[state.currentArtifactIndex].waypoint;
-  const to=state.targetIndex===null ? from : artifacts[state.targetIndex].waypoint;
+  const currentWaypoint=artifacts[state.currentArtifactIndex]?.waypoint;
+  const targetWaypoint=artifacts[state.targetIndex]?.waypoint;
+  const from=useMemo(()=>currentWaypoint ? getRabbitStop(currentWaypoint) : entrance,[currentWaypoint,entrance]);
+  const path=useMemo(()=>targetWaypoint ? createAislePath(from,getRabbitStop(targetWaypoint)) : null,[from,targetWaypoint]);
+  const pathPosition=useRef(new Vector3());
+  const pathTangent=useRef(new Vector3());
   const cameraTarget=useRef(new Vector3());
   const lookTarget=useRef(new Vector3());
   const initialized=useRef(false);
@@ -71,15 +76,21 @@ export default function RabbitController({ state, artifacts, entrance, onLanded,
   useFrame((_,delta)=>{
     if(!root.current) return;
     const step=Math.min(delta,.05);
-    const distance=Math.hypot(to[0]-from[0],to[2]-from[2]);
+    const moving=state.phase==="moving"&&path;
+    const distance=moving ? path.getLength() : 0;
     const hops=Math.max(3,Math.min(6,Math.ceil(distance/1.6)));
     const duration=hops*.42;
-    if(state.phase==="moving") progress.current=Math.min(1,progress.current+(reducedMotion?1:step/duration));
-    const t=state.phase==="moving" ? progress.current : 0;
+    if(moving) progress.current=Math.min(1,progress.current+(reducedMotion?1:step/duration));
+    const t=moving ? progress.current : 0;
     const travel=t*t*(3-2*t);
-    const x=MathUtils.lerp(from[0],to[0],travel),z=MathUtils.lerp(from[2],to[2],travel);
+    const position=moving ? path.getPointAt(travel,pathPosition.current) : pathPosition.current.set(...from);
+    const {x,z}=position;
     root.current.position.set(x,reducedMotion?0:Math.abs(Math.sin(t*Math.PI*hops))*.46,z);
-    const direction=state.phase==="moving"&&t<.9 ? Math.atan2(to[0]-from[0],to[2]-from[2]) : 0;
+    let direction=0;
+    if(moving&&t<.9){
+      const tangent=path.getTangentAt(travel,pathTangent.current);
+      direction=Math.atan2(tangent.x,tangent.z);
+    }
     facing.current.rotation.y=MathUtils.damp(facing.current.rotation.y,direction,8,step);
     const lookX=x+(mobile?.2:1.8),lookY=mobile?2.1:1.8;
     if(!initialized.current||reducedMotion){camera.position.set(x,3.3,z+(mobile?12:9));cameraTarget.current.set(lookX,lookY,z);initialized.current=true;}
@@ -90,7 +101,7 @@ export default function RabbitController({ state, artifacts, entrance, onLanded,
       cameraTarget.current.lerp(lookTarget.current.set(lookX,lookY,z),1-Math.exp(-4*step));
     }
     camera.lookAt(cameraTarget.current);
-    if(state.phase==="moving"&&t>=1&&reported.current!==state.motionId){reported.current=state.motionId;onLanded(state.motionId);}
+    if(moving&&t>=1&&reported.current!==state.motionId){reported.current=state.motionId;onLanded(state.motionId);}
   });
 
   return <group ref={root} position={from}>
