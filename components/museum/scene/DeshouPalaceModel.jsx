@@ -1,10 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import {
-  BufferGeometry, CatmullRomCurve3, Color, DataTexture, DoubleSide, Float32BufferAttribute,
-  LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, Object3D, RepeatWrapping, SRGBColorSpace,
-  TubeGeometry, Vector3,
-} from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { BufferGeometry, Color, Float32BufferAttribute, Object3D } from "three";
 
 const HALF_TURN = Math.PI / 2;
 const STONE = "#b8b8b2";
@@ -12,9 +7,9 @@ const PLASTER = "#ddd9ce";
 const TIMBER = "#683d2c";
 const BEAMS = "#44312b";
 const DOORS = "#695247";
-const FASCIA = "#373b3f";
-const ROOF = "#a3adbd";
-const DARK_ROOF = "#616b78";
+const ROOF = "#505760";
+const ROOF_TRIM = "#777d84";
+const DARK_ROOF = "#555b64";
 
 // Coordinates are proportions traced from the aerial reference. Positive z is the near edge.
 const HALLS = [
@@ -32,108 +27,32 @@ const HALLS = [
   { x: -11.05, z: 6.45, width: 5, depth: 2.5, height: 1.72, rise: .94, bays: 4, turn: HALF_TURN, porch: true },
 ];
 
-function makeTexture(size, sample) {
-  const pixels = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const shade = sample(x / size, y / size, x, y);
-      pixels.set([shade, shade, shade, 255], (y * size + x) * 4);
+// Three simple rings give the original flat facets and shallow flare at the eaves.
+function makeRoof(width, depth, rise) {
+  const rings = [
+    [width / 2, depth / 2, 0],
+    [width * .43, depth * .4, rise * .13],
+    [width * .28, .055, rise],
+  ].map(([x, z, y]) => [[-x, y, -z], [x, y, -z], [x, y, z], [-x, y, z]]);
+  const vertices = [];
+
+  for (let level = 0; level < rings.length - 1; level++) {
+    const lower = rings[level];
+    const upper = rings[level + 1];
+    for (let side = 0; side < 4; side++) {
+      const next = (side + 1) % 4;
+      vertices.push(...lower[side], ...upper[side], ...lower[next],
+        ...lower[next], ...upper[side], ...upper[next]);
     }
   }
-  const texture = new DataTexture(pixels, size, size);
-  texture.wrapS = texture.wrapT = RepeatWrapping;
-  texture.magFilter = LinearFilter;
-  texture.minFilter = LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.anisotropy = 8;
-  texture.colorSpace = SRGBColorSpace;
-  texture.needsUpdate = true;
-  return texture;
-}
+  const ridge = rings[rings.length - 1];
+  vertices.push(...ridge[0], ...ridge[3], ...ridge[1],
+    ...ridge[1], ...ridge[3], ...ridge[2]);
 
-function grain(x, y) {
-  return (((x * 47 + y * 131) ^ (x * 13 + y * 39)) & 31) / 31;
-}
-
-function roofTexture() {
-  return makeTexture(128, (u, v, x, y) => {
-    const channel = u * 8 % 1;
-    const course = v * 6 % 1;
-    const rib = Math.pow(Math.sin(channel * Math.PI), 1.5);
-    return (channel < .12 ? 51 : 81 + 77 * rib) - (course < .09 ? 22 : 0) + 13 * grain(x, y);
-  });
-}
-
-function stoneTexture() {
-  return makeTexture(128, (u, v, x, y) => {
-    const row = Math.floor(v * 4);
-    const joint = v * 4 % 1 < .045 || (u * 3 + row * .5) % 1 < .032;
-    return (joint ? 155 : 223) + Math.sin((x + y) * .13) * 4 + grain(x, y) * 12;
-  });
-}
-
-// Smooth concave slopes, a raised eave at each corner, and a short hip at either end.
-function makeRoof(width, depth, rise, tile) {
-  const ridge = Math.max(width / 2 - depth * .39, width * .18);
-  const halfWidth = width / 2;
-  const halfDepth = depth / 2;
-  const eave = [
-    [-halfWidth, -halfDepth], [halfWidth, -halfDepth],
-    [halfWidth, halfDepth], [-halfWidth, halfDepth],
-  ];
-  const crest = [[-ridge, -.025], [ridge, -.025], [ridge, .025], [-ridge, .025]];
-  const count = 24;
-  const points = [];
-  const uv = [];
-  const index = [];
-  const edges = [];
-
-  for (let panel = 0; panel < 4; panel++) {
-    const next = (panel + 1) % 4;
-    const base = points.length / 3;
-    const edge = [];
-    const hip = [];
-    const length = panel % 2 ? depth : width;
-    for (let row = 0; row <= count; row++) {
-      const t = row / count;
-      const inset = t ** .9;
-      for (let column = 0; column <= count; column++) {
-        const u = column / count;
-        const x = (eave[panel][0] * (1 - u) + eave[next][0] * u) * (1 - inset)
-          + (crest[panel][0] * (1 - u) + crest[next][0] * u) * inset;
-        const z = (eave[panel][1] * (1 - u) + eave[next][1] * u) * (1 - inset)
-          + (crest[panel][1] * (1 - u) + crest[next][1] * u) * inset;
-        const y = rise * (.3 * t + .7 * t ** 1.85)
-          + Math.min(.43, rise * .16) * (1 - t) ** 3 * Math.abs(2 * u - 1) ** 6;
-        points.push(x, y, z);
-        uv.push(u * length * (tile ? .73 : .08), t * depth * (tile ? .46 : .08));
-        if (row === 0) edge.push(new Vector3(x, y, z));
-        if (column === 0) hip.push(new Vector3(x, y + .025, z));
-        if (row < count && column < count) {
-          const a = base + row * (count + 1) + column;
-          const b = a + count + 1;
-          index.push(a, b, a + 1, a + 1, b, b + 1);
-        }
-      }
-    }
-    edges.push(new TubeGeometry(new CatmullRomCurve3(edge), 24, .058, 5, false));
-    edges.push(new TubeGeometry(new CatmullRomCurve3(hip), 18, .064, 5, false));
-  }
-  edges.push(new TubeGeometry(new CatmullRomCurve3([
-    new Vector3(-ridge - .24, rise + .25, 0),
-    new Vector3(-ridge + .16, rise + .11, 0),
-    new Vector3(0, rise + .095, 0),
-    new Vector3(ridge - .16, rise + .11, 0),
-    new Vector3(ridge + .24, rise + .25, 0),
-  ]), 30, .11, 6, false));
   const surface = new BufferGeometry();
-  surface.setAttribute("position", new Float32BufferAttribute(points, 3));
-  surface.setAttribute("uv", new Float32BufferAttribute(uv, 2));
-  surface.setIndex(index);
+  surface.setAttribute("position", new Float32BufferAttribute(vertices, 3));
   surface.computeVertexNormals();
-  const edging = mergeGeometries(edges);
-  edges.forEach(edge => edge.dispose());
-  return { surface, edging };
+  return surface;
 }
 
 function addHall(box, roofs, hall) {
@@ -145,44 +64,28 @@ function addHall(box, roofs, hall) {
   const top = plinth + height;
   const back = depth / 2;
   const face = porch ? back - .95 : back - .075;
+  const bayWidth = width / bays;
+  const postWidth = Math.min(.23, bayWidth * .17);
 
   put(STONE, 0, plinth / 2, 0, width + .51, plinth, depth + .52);
   put("#c9c6bc", 0, plinth - .06, 0, width + .64, .13, depth + .65);
-  put(BEAMS, 0, top - .04, 0, width + .28, .32, depth + .26);
+  put(BEAMS, 0, top - .055, 0, width + .28, .23, depth + .26);
   put(PLASTER, 0, plinth + height / 2, (face - back) / 2, width - .13, height, face + back - .12);
 
   for (const side of [-1, 1]) {
     const panelZ = side < 0 ? -back + .05 : face;
-    put(TIMBER, 0, plinth + .43, panelZ, width, .11, .14);
-    put(TIMBER, 0, top - .5, panelZ, width, .14, .18);
-    put(BEAMS, 0, top - .18, side * back, width, .21, .25);
+    if (porch) {
+      put(DOORS, 0, plinth + height * .46, panelZ, width - bayWidth * .65, height * .8, .07);
+    }
+    put(TIMBER, 0, top - .18, side * back, width, .23, .23);
     for (let i = 0; i <= bays; i++) {
-      const bayWidth = width / bays;
       const line = -width / 2 + i * bayWidth;
-      put(TIMBER, line, plinth + height / 2, side * (back - .04), .19, height, .19);
-      put("#9d9d93", line, plinth + .1, side * (back - .04), .31, .2, .29);
-      put(TIMBER, line, top - .2, side * back, .38, .17, .36);
-      if (i === bays) continue;
-      const center = line + bayWidth / 2;
-      if (porch || windows) {
-        const openingWidth = bayWidth * .73;
-        const openingHeight = height * (porch ? .67 : .48);
-        const sill = plinth + (porch ? .15 : height * .32);
-        put(BEAMS, center, sill + openingHeight / 2, panelZ + side * .022, openingWidth + .12, openingHeight + .12, .085);
-        put(porch ? DOORS : "#625e57", center, sill + openingHeight / 2, panelZ + side * .074, openingWidth, openingHeight, .04);
-        for (let mullion = -1; mullion <= 1; mullion++) {
-          put(TIMBER, center + mullion * openingWidth * .25, sill + openingHeight / 2, panelZ + side * .102, .042, openingHeight, .055);
-        }
-        put(TIMBER, center, sill + openingHeight * .67, panelZ + side * .102, openingWidth, .043, .055);
+      put(TIMBER, line, plinth + height / 2, side * (back - .04), postWidth, height, postWidth);
+      if (windows && i < bays) {
+        put(DOORS, line + bayWidth / 2, plinth + height * .54, panelZ, bayWidth * .58, height * .48, .065);
       }
     }
-    for (let rafter = -Math.floor(width * 1.45); rafter <= Math.floor(width * 1.45); rafter++) {
-      put(BEAMS, rafter / 2.9, top + .009, side * (back + .39), .073, .105, .8);
-    }
-    for (let post = -1; post <= 1; post++) {
-      put(TIMBER, side * width / 2, plinth + height / 2, post * (back - .13), .17, height, .16);
-    }
-    put(TIMBER, side * width / 2, top - .49, 0, .15, .13, depth);
+    put(TIMBER, side * width / 2, top - .18, 0, .2, .23, depth);
   }
 
   if (stair) {
@@ -192,7 +95,17 @@ function addHall(box, roofs, hall) {
       put(n % 2 ? STONE : "#c2bfb6", 0, h / 2, back + .39 + n * .29, stair, h, .34);
     }
   }
-  roofs.push({ x, y: top + .07, z, width: width + 1.55, depth: depth + 1.82, rise, turn });
+  addRoof(box, roofs, { x, y: top + .07, z, width: width + 1.55, depth: depth + 1.82, rise, turn });
+}
+
+function addRoof(box, roofs, roof) {
+  const { x, y, z, width, depth, rise, turn } = roof;
+  roofs.push(roof);
+  box(ROOF_TRIM, x, y + rise + .025, z, width * .58, .095, .16, turn);
+  for (const side of [-1, 1]) {
+    const offset = side * depth / 2;
+    box(ROOF_TRIM, x + Math.sin(turn) * offset, y, z + Math.cos(turn) * offset, width, .09, .12, turn);
+  }
 }
 
 function addMuseumAnnex(box, roofs, x, z, width, depth, levels) {
@@ -208,10 +121,10 @@ function addMuseumAnnex(box, roofs, x, z, width, depth, levels) {
     const above = 2.65 + row * .88;
     box("#4b4946", x - .2, above + .33, z, w, .64, d);
     box("#777e86", x - .2, above + .61, z, w + .29, .16, d + .25);
-    for (let p = -Math.floor(w); p <= Math.floor(w); p++) {
-      box("#323f43", x - .2 + p * .48, above + .35, z + d / 2, .31, .34, .03);
+    box(DOORS, x - .2, above + .35, z + d / 2, w * .77, .34, .06);
+    if (row === levels - 1) {
+      addRoof(box, roofs, { x: x - .2, y: above + .68, z, width: w + .45, depth: d + .46, rise: .64, turn: 0, color: DARK_ROOF });
     }
-    if (row === levels - 1) roofs.push({ x: x - .2, y: above + .68, z, width: w + .45, depth: d + .46, rise: .64, turn: 0, tile: false });
   }
 }
 
@@ -222,7 +135,7 @@ function makeScene() {
     boxes.push({ color, x, y, z, w, h, d, turn });
   };
 
-  // Raised museum platform with pale masonry, panels, grilles and recessed service openings.
+  // Raised museum platform with simple masonry trim.
   const front = 18.5;
   const rear = -21.25;
   const center = (front + rear) / 2;
@@ -233,13 +146,6 @@ function makeScene() {
     box("#d1d0c9", 0, -.1, edge, 38.55, .26, .32);
     box("#cbc9c1", side * 19.2, -.1, center, .33, .26, depth);
     box("#a3a39b", 0, -2.57, edge, 38.55, .2, .27);
-    for (let col = -8; col <= 8; col++) {
-      box("#a6a7a3", col * 2.2, -1.18, edge + side * .01, .075, 1.92, .043);
-    }
-    for (let i = -5; i <= 5; i++) {
-      box("#666e6c", i * 2.7, -2.06, edge + side * .03, .78, .47, .062);
-      box("#737975", side * 19.24, -1.89, i * 2.75, .065, .52, 1.1);
-    }
   }
 
   for (const hall of HALLS) addHall(box, roofs, hall);
@@ -247,9 +153,7 @@ function makeScene() {
   addMuseumAnnex(box, roofs, 10.3, -17.25, 16.8, 7.35, 2);
 
   // Open central court with the pale pavement and low rectilinear stonework in the photo.
-  box("#c7c3b6", -.65, .035, 3, 20.6, .07, 20.35);
-  box("#b5b2a7", -.2, .105, 4.7, 13.6, .08, .11);
-  box("#b5b2a7", 3.9, .105, 1.4, .11, .08, 8.1);
+  box("#cecac0", -.65, .035, 3, 20.6, .07, 20.35);
   box("#aea99d", -.5, .13, 10.25, 14.6, .12, .47);
   for (let i = 0; i < 3; i++) {
     box(i % 2 ? "#aca89e" : "#b7b5aa", -4.7, .16 - i * .04, 8.5 + i * .37, 8.1, .24 - i * .08, .41);
@@ -288,41 +192,20 @@ function InstancedDetails({ items }) {
   </instancedMesh>;
 }
 
-function PalaceRoof({ roof, tiles, trim }) {
-  const { x, y, z, width, depth, rise, turn, tile = true } = roof;
-  const { surface, edging } = useMemo(() => makeRoof(width, depth, rise, tile), [width, depth, rise, tile]);
-  useEffect(() => () => {
-    surface.dispose();
-    edging.dispose();
-  }, [surface, edging]);
-  return <group position={[x, y, z]} rotation={[0, turn, 0]}>
-    <mesh geometry={surface} castShadow receiveShadow>
-      <meshStandardMaterial color={tile ? ROOF : DARK_ROOF} map={tile ? tiles : null} roughness={.88} side={DoubleSide} />
-    </mesh>
-    <mesh geometry={edging} material={trim} receiveShadow />
-  </group>;
+function PalaceRoof({ roof }) {
+  const { x, y, z, width, depth, rise, turn, color = ROOF } = roof;
+  const geometry = useMemo(() => makeRoof(width, depth, rise), [width, depth, rise]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+
+  return <mesh position={[x, y, z]} rotation={[0, turn, 0]} geometry={geometry} castShadow receiveShadow>
+    <meshStandardMaterial color={color} roughness={.84} />
+  </mesh>;
 }
 
 export default function DeshouPalaceModel() {
   const { boxes, roofs } = useMemo(makeScene, []);
-  const [tiles, paving] = useMemo(() => {
-    const stone = stoneTexture();
-    stone.repeat.set(7, 5);
-    return [roofTexture(), stone];
-  }, []);
-  const trim = useMemo(() => new MeshStandardMaterial({ color: FASCIA, roughness: .92 }), []);
-  useEffect(() => () => {
-    trim.dispose();
-    tiles.dispose();
-    paving.dispose();
-  }, [tiles, paving, trim]);
-
   return <group>
-    <mesh position={[-.65, .073, 3]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-      <planeGeometry args={[20.6, 20.35]} />
-      <meshStandardMaterial color="#d3cfc3" map={paving} roughness={.94} />
-    </mesh>
     <InstancedDetails items={boxes} />
-    {roofs.map(roof => <PalaceRoof key={roof.x + "," + roof.z} roof={roof} tiles={tiles} trim={trim} />)}
+    {roofs.map(roof => <PalaceRoof key={roof.x + "," + roof.z} roof={roof} />)}
   </group>;
 }
