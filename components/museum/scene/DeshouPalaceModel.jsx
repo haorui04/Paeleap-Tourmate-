@@ -215,68 +215,39 @@ function addMuseumAnnex(box, roofs, x, z, width, depth, levels) {
   }
 }
 
-function addCityBlock(box, x, z, width, depth, stories, color) {
-  const height = stories * 1.04;
-  const base = -2.8;
-  box(color, x, base + height / 2, z, width, height, depth);
-  box("#676972", x, base + height, z, width + .16, .16, depth + .16);
-  box("#b0ada4", x - width * .22, base + height + .32, z, width * .29, .61, depth * .44);
-  const windowColor = "#414d58";
-  for (let floor = 0; floor < stories; floor++) {
-    const y = base + .66 + floor * 1.04;
-    for (const side of [-1, 1]) {
-      box("#9f9c92", x, y - .31, z + side * depth / 2, width, .13, .28);
-      for (let col = -Math.floor(width / 2); col <= Math.floor(width / 2); col++) {
-        box(windowColor, x + col * .88, y, z + side * (depth / 2 + .027), .52, .44, .065);
-      }
-      for (let col = -Math.floor(depth / 2); col <= Math.floor(depth / 2); col++) {
-        box(windowColor, x + side * (width / 2 + .027), y, z + col * .86, .065, .44, .48);
-      }
-    }
-  }
-}
-
 function makeScene() {
-  const boxes = { structure: [], ground: [] };
+  const boxes = [];
   const roofs = [];
-  const crowns = [];
-  const box = (color, x, y, z, w, h, d, turn = 0, layer = "structure") => {
-    boxes[layer].push({ color, x, y, z, w, h, d, turn });
+  const box = (color, x, y, z, w, h, d, turn = 0) => {
+    boxes.push({ color, x, y, z, w, h, d, turn });
   };
 
   // Raised museum platform with pale masonry, panels, grilles and recessed service openings.
-  box("#c0bfbb", 0, -1.35, .4, 38.4, 2.65, 36.2);
+  const front = 18.5;
+  const rear = -21.25;
+  const center = (front + rear) / 2;
+  const depth = front - rear;
+  box("#c0bfbb", 0, -1.35, center, 38.4, 2.65, depth);
   for (const side of [-1, 1]) {
-    box("#d1d0c9", 0, -.1, .4 + side * 18.08, 38.55, .26, .32);
-    box("#cbc9c1", side * 19.2, -.1, .4, .33, .26, 36.1);
-    box("#a3a39b", 0, -2.57, .4 + side * 18.1, 38.55, .2, .27);
+    const edge = side < 0 ? rear : front;
+    box("#d1d0c9", 0, -.1, edge, 38.55, .26, .32);
+    box("#cbc9c1", side * 19.2, -.1, center, .33, .26, depth);
+    box("#a3a39b", 0, -2.57, edge, 38.55, .2, .27);
     for (let col = -8; col <= 8; col++) {
-      box("#a6a7a3", col * 2.2, -1.18, .4 + side * 18.11, .075, 1.92, .043);
+      box("#a6a7a3", col * 2.2, -1.18, edge + side * .01, .075, 1.92, .043);
     }
     for (let i = -5; i <= 5; i++) {
-      box("#666e6c", i * 2.7, -2.06, .4 + side * 18.13, .78, .47, .062);
+      box("#666e6c", i * 2.7, -2.06, edge + side * .03, .78, .47, .062);
       box("#737975", side * 19.24, -1.89, i * 2.75, .065, .52, 1.1);
     }
   }
-  box("#c6c4b8", 0, -2.745, .4, 45, .2, 43, 0, "ground");
-  box("#90918b", 0, -2.95, 0, 180, .2, 165, 0, "ground");
-  box("#b9b7ac", 22.3, -2.68, 0, 2.2, .17, 45, 0, "ground");
-  box("#62696d", 25, -2.72, -.3, 4.3, .13, 47, 0, "ground");
-  box("#5c636b", 0, -2.72, -29, 70, .13, 4.8, 0, "ground");
-  for (let i = -9; i <= 9; i++) {
-    box("#c4c2ae", i * 3.7, -2.64, -29, 1.35, .018, .055);
-  }
-  box("#586343", -17, -.02, -13, 3.8, .1, 4.7, 0, "ground");
-  box("#566342", -25, -2.67, -6.9, 12, .13, 26, 0, "ground");
-  box("#4e5a3b", 0, -2.66, -24.3, 60, .14, 5.4, 0, "ground");
 
   for (const hall of HALLS) addHall(box, roofs, hall);
   addMuseumAnnex(box, roofs, -4.9, -16.9, 15.2, 7.05, 1);
   addMuseumAnnex(box, roofs, 10.3, -17.25, 16.8, 7.35, 2);
-  addMuseumAnnex(box, roofs, 20.1, -14.35, 4.7, 5.15, 1);
 
   // Open central court with the pale pavement and low rectilinear stonework in the photo.
-  box("#c7c3b6", -.65, .035, 3, 20.6, .07, 20.35, 0, "ground");
+  box("#c7c3b6", -.65, .035, 3, 20.6, .07, 20.35);
   box("#b5b2a7", -.2, .105, 4.7, 13.6, .08, .11);
   box("#b5b2a7", 3.9, .105, 1.4, .11, .08, 8.1);
   box("#aea99d", -.5, .13, 10.25, 14.6, .12, .47);
@@ -290,38 +261,10 @@ function makeScene() {
     [-9.6, 5.5, .75, .4], [-7.6, 6.5, 1.16, .38], [4.9, -1.5, .93, .58],
   ];
   fragments.forEach(([x, z, w, d], index) => box(index % 2 ? "#96948b" : "#aaa79c", x, .15, z, w, .16, d));
-  for (let i = 0; i < 5; i++) {
-    box("#acaaa0", 10.9 + i * .8, -2.57, 20.15 + (i % 2) * .4, .46, .24, .72);
-  }
-
-  addCityBlock(box, 27.5, -15.3, 6.4, 7, 10, "#a29b90");
-  addCityBlock(box, 25.6, -25.2, 9.5, 5.4, 10, "#a9a69b");
-  addCityBlock(box, 8.8, -34.6, 12.8, 5.9, 10, "#828b8d");
-  addCityBlock(box, -21, -34, 8.8, 6.5, 9, "#8b918e");
-
-  const trees = [
-    ...Array.from({ length: 32 }, (_, i) => [-31 + i * 1.9, -25.8 + Math.sin(i * 6) * 1.08]),
-    ...Array.from({ length: 23 }, (_, i) => [-25.5 + i * 2.2, -22.9 + Math.cos(i * 4) * .7]),
-    ...Array.from({ length: 10 }, (_, i) => [-24.6 + Math.sin(i * 4) * 1.55, -19.6 + i * 2.43]),
-  ];
-  const greens = ["#293e30", "#3e5140", "#45583a", "#344933", "#526444"];
-  trees.forEach(([x, z], i) => {
-    const scale = 1.05 + grain(i, 3) * .83;
-    box("#574938", x, -2, z, .19, 1.75, .2);
-    for (let branch = 0; branch < 5; branch++) {
-      const angle = branch * 2.4 + i;
-      const spread = branch ? .73 : 0;
-      crowns.push({
-        color: greens[(i + branch * 2) % greens.length],
-        x: x + Math.cos(angle) * spread, y: -.76 + scale * (.42 + grain(i, branch) * .39),
-        z: z + Math.sin(angle) * spread, w: scale * .71, h: scale * .93, d: scale * .69, turn: angle,
-      });
-    }
-  });
-  return { boxes, roofs, crowns };
+  return { boxes, roofs };
 }
 
-function InstancedDetails({ items, foliage = false, castShadow = true }) {
+function InstancedDetails({ items }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const mesh = ref.current;
@@ -339,8 +282,8 @@ function InstancedDetails({ items, foliage = false, castShadow = true }) {
     mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
   }, [items]);
-  return <instancedMesh ref={ref} args={[null, null, items.length]} castShadow={castShadow} receiveShadow>
-    {foliage ? <icosahedronGeometry args={[1, 1]} /> : <boxGeometry />}
+  return <instancedMesh ref={ref} args={[null, null, items.length]} castShadow receiveShadow>
+    <boxGeometry />
     <meshStandardMaterial roughness={.93} />
   </instancedMesh>;
 }
@@ -361,7 +304,7 @@ function PalaceRoof({ roof, tiles, trim }) {
 }
 
 export default function DeshouPalaceModel() {
-  const { boxes, roofs, crowns } = useMemo(makeScene, []);
+  const { boxes, roofs } = useMemo(makeScene, []);
   const [tiles, paving] = useMemo(() => {
     const stone = stoneTexture();
     stone.repeat.set(7, 5);
@@ -375,13 +318,11 @@ export default function DeshouPalaceModel() {
   }, [tiles, paving, trim]);
 
   return <group>
-    <InstancedDetails items={boxes.ground} castShadow={false} />
     <mesh position={[-.65, .073, 3]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
       <planeGeometry args={[20.6, 20.35]} />
       <meshStandardMaterial color="#d3cfc3" map={paving} roughness={.94} />
     </mesh>
-    <InstancedDetails items={boxes.structure} />
-    <InstancedDetails items={crowns} foliage />
+    <InstancedDetails items={boxes} />
     {roofs.map(roof => <PalaceRoof key={roof.x + "," + roof.z} roof={roof} tiles={tiles} trim={trim} />)}
   </group>;
 }
