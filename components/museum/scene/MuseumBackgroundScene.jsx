@@ -5,7 +5,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { MathUtils, DoubleSide, PCFSoftShadowMap } from "three";
 import styles from "./MuseumBackgroundScene.module.css";
 
-const C = { mist: "#173a31", roof: "#686b70", wall: "#bbad8a", timber: "#805541", stone: "#6d8071", gold: "#bba16c" };
+const C = { mist: "#173a31", roof: "#444b5d", wall: "#bbad8a", timber: "#805541", stone: "#6d8071", gold: "#bba16c" };
 const TREES = [[-12,-9],[-11,-6],[-12,6],[-11,9],[12,-9],[13,-5],[12,7],[10,10],[-6,11],[5,11],[-13,0],[13,1]];
 
 function Block({ position, scale, color, ...props }) {
@@ -127,7 +127,7 @@ function PalaceFallback() {
   return <div className={styles.fallback}><svg viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <path d="M100 500 520 260 950 490 530 690Z" fill="#456452"/>
     <path d="M220 470 520 300 820 470 520 650Z" fill="#7b8d75"/>
-    {[[510,290,1.3],[310,410,.8],[710,410,.8],[510,540,.8]].map(([x,y,s],i)=><g key={i} transform={`translate(${x} ${y}) scale(${s})`}><path d="M-95 0H95V75H-95Z" fill="#a3997b"/><path d="M-125 0Q-70-15 0-70 70-15 125 0L0 18Z" fill="#686b70" stroke="#bba16c" strokeWidth="2"/><path d="M-65 20V70M-20 20V70M20 20V70M65 20V70" stroke="#70533d" strokeWidth="9"/></g>)}
+    {[[510,290,1.3],[310,410,.8],[710,410,.8],[510,540,.8]].map(([x,y,s],i)=><g key={i} transform={`translate(${x} ${y}) scale(${s})`}><path d="M-95 0H95V75H-95Z" fill="#a3997b"/><path d="M-125 0Q-70-15 0-70 70-15 125 0L0 18Z" fill={C.roof} stroke="#bba16c" strokeWidth="2"/><path d="M-65 20V70M-20 20V70M20 20V70M65 20V70" stroke="#70533d" strokeWidth="9"/></g>)}
   </svg></div>;
 }
 
